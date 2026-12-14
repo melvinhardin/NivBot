@@ -60,3 +60,6 @@ nunit-*.xml
 /appsettings.json
 /NivBot/appsettings.json
 /NivBot/appsettings.Development.json
+
+# Database backups written by the backup service in compose.yaml
+/backups/

@@ -1,13 +1,11 @@
-﻿namespace NivBot.Features.SyncActivities
+﻿namespace NivBot.Features.SyncActivities;
+
+public enum SyncActivitiesResult
 {
-    public enum SyncActivitiesResult
-    {
-        Success,
-        FailureOsrsApiConnection,
-        FailureReferencePlayerNotFound,
-        FailureDbConnection,
-        FailureNameChange,
-        FailureDbSave,
-        SuccessNoChanges
-    }
+    Success,
+    FailureOsrsApiConnection,
+    FailureReferencePlayerNotFound,
+    FailureNameChange,
+    FailureDbSave,
+    SuccessNoChanges
 }

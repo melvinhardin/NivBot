@@ -4,6 +4,7 @@
 **/.env
 .env
 **/.git
+**/.github
 **/.vs
 **/.vscode
 **/bin
@@ -11,4 +12,6 @@
 **/*.user
 **/Dockerfile*
 compose.yaml
+backups/
+NivBot.Tests/
 *.zip

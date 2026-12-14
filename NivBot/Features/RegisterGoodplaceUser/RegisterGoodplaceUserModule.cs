@@ -1,40 +1,35 @@
-﻿using NetCord.Rest;
+﻿using Microsoft.Extensions.Logging;
+using NetCord;
+using NetCord.Rest;
 using NetCord.Services.ApplicationCommands;
-using NivBot.Features.LinkOsrsAccount;
-using System;
-using System.Collections.Generic;
-using System.ComponentModel.DataAnnotations;
-using System.Text;
 
-namespace NivBot.Features.RegisterGoodplaceUser
+namespace NivBot.Features.RegisterGoodplaceUser;
+
+public class RegisterGoodplaceUserModule(
+    RegisterGoodplaceUserService registerUserService,
+    ILogger<RegisterGoodplaceUserModule> logger) : ApplicationCommandModule<ApplicationCommandContext>
 {
-    public class RegisterGoodplaceUserModule(RegisterGoodplaceUserService registerUserService) : ApplicationCommandModule<ApplicationCommandContext>
+    [SlashCommand("register", "Register yourself with the bot")]
+    public async Task RegisterAsync()
     {
-        [SlashCommand("register", "Attempt to register yourself to the bot")]
-        public async Task AddGoodplaceUserAsync()
-        {
-            await Context.Interaction.SendResponseAsync(InteractionCallback.DeferredMessage(NetCord.MessageFlags.Ephemeral));
+        await RespondAsync(InteractionCallback.DeferredMessage(MessageFlags.Ephemeral));
 
-            // Making sure whatever happens on the bot side, the user always gets a response. 
-            string reply;
-            try
+        // Whatever happens on the bot side, the user always gets a response.
+        string reply;
+        try
+        {
+            reply = await registerUserService.RegisterGoodplaceUserAsync((long)Context.User.Id) switch
             {
-                reply = await registerUserService.RegisterGoodplaceUser((long)Context.User.Id) switch
-                {
-                    RegisterGoodplaceUserResult.FailureUserAlreadyExists =>
-                        "You are already registered!",
-                    RegisterGoodplaceUserResult.FailureSavingToDb =>
-                        "The database is on fire!",
-                    RegisterGoodplaceUserResult.Success =>
-                        "You are registered, add your runescape accounts with /addcharacter",
-                    _ => "Something terrible happened!"
-                };
-            }
-            catch (Exception ex)
-            {
-                reply = "Something went wrong, try again later.";
-            }
-            await Context.Interaction.ModifyResponseAsync(message => message.WithContent(reply));
+                RegisterGoodplaceUserResult.FailureUserAlreadyExists => "You are already registered!",
+                RegisterGoodplaceUserResult.Success => "You are registered, add your RuneScape accounts with /addcharacter",
+                _ => "Registering failed, try again later or contact an admin if this keeps happening."
+            };
         }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "/register failed for {User}", Context.User.Id);
+            reply = "Something went wrong, try again later.";
+        }
+        await ModifyResponseAsync(message => message.Content = reply);
     }
 }

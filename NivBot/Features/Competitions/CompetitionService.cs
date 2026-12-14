@@ -109,7 +109,7 @@ namespace NivBot.Features.Competitions
             {
                 return (null, ex.Message);
             }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            catch (Exception ex) when (ExternalFailure.IsExpected(ex))
             {
                 logger.LogWarning(ex, "Creating a {Provider} competition failed", provider);
                 return (null, $"{provider} can't be reached right now, try again later");
@@ -181,7 +181,7 @@ namespace NivBot.Features.Competitions
                 {
                     return $"{ex.Message} (use local_only if it's already gone there)";
                 }
-                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+                catch (Exception ex) when (ExternalFailure.IsExpected(ex))
                 {
                     return $"{details.CompetitionProvider} can't be reached right now, try again later";
                 }
@@ -216,7 +216,7 @@ namespace NivBot.Features.Competitions
                 {
                     await wiseOldMan.UpdateAllParticipantsAsync(competition.ExternalId, key);
                 }
-                catch (Exception ex) when (ex is ExternalApiException or HttpRequestException or TaskCanceledException)
+                catch (Exception ex) when (ExternalFailure.IsExpected(ex))
                 {
                     // e.g. nobody is outdated, nothing to do
                     logger.LogInformation("WOM update-all for competition {Id}: {Message}", competition.ExternalId, ex.Message);
@@ -258,7 +258,7 @@ namespace NivBot.Features.Competitions
                     ? await wiseOldMan.GetCompetitionStandingsAsync(competition.ExternalId)
                     : await temple.GetCompetitionStandingsAsync(competition.ExternalId);
             }
-            catch (Exception ex) when (ex is ExternalApiException or HttpRequestException or TaskCanceledException)
+            catch (Exception ex) when (ExternalFailure.IsExpected(ex))
             {
                 // Give up two days after the end (e.g. the competition was deleted on the website)
                 if (competition.EndUtc.AddDays(2) > DateTime.UtcNow) { throw; }
@@ -279,22 +279,16 @@ namespace NivBot.Features.Competitions
 
             string unit = competition.Metric.Length > 0 && Enum.TryParse(competition.Metric, out Skills _) ? "XP" : "kills";
             var text = new StringBuilder($"**{competition.Title}** has ended!\n");
+            // GoodplaceUser id -> points; two accounts of one member in the top both count
+            var payouts = new Dictionary<int, int>();
             for (int i = 0; i < winners.Count; i++)
             {
                 CompetitionStanding winner = winners[i];
-                text.Append(CultureInfo.InvariantCulture, $"{i + 1}. {winner.Name}: {winner.Gained:N0} {unit}");
+                text.Append(CultureInfo.InvariantCulture, $"{i + 1}. {winner.Name}: {DiscordText.Number(winner.Gained)} {unit}");
 
                 if (owners.TryGetValue(OsrsNames.Normalize(winner.Name), out int userId) && rewards[i] > 0)
                 {
-                    // Find also sees a wallet added earlier in this loop (two accounts of one member in the top)
-                    Wallet? wallet = await db.Wallets.FindAsync(new object[] { userId }, cancellationToken);
-                    if (wallet == null)
-                    {
-                        wallet = new Wallet { GoodplaceUserId = userId };
-                        db.Wallets.Add(wallet);
-                    }
-                    wallet.GoodplacePoints += rewards[i];
-                    wallet.GoodplaceCurrency += rewards[i];
+                    payouts[userId] = payouts.GetValueOrDefault(userId) + rewards[i];
                     text.Append(CultureInfo.InvariantCulture, $", +{rewards[i]} points");
                 }
                 else if (rewards[i] > 0)
@@ -306,9 +300,17 @@ namespace NivBot.Features.Competitions
             if (winners.Count == 0) { text.Append("Nobody gained anything.\n"); }
             text.Append("Full results: ").Append(competition.Url);
 
-            // Save first, so a failed post never awards the points twice
+            // Pay out and mark finished in one transaction, before posting, so a failed post never pays twice
             details.FinishedAt = DateTime.UtcNow;
-            await db.SaveChangesAsync(cancellationToken);
+            await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+            {
+                await db.SaveChangesAsync(cancellationToken);
+                foreach ((int userId, int points) in payouts)
+                {
+                    await db.AddToWalletAsync(userId, points, points, cancellationToken);
+                }
+                await transaction.CommitAsync(cancellationToken);
+            }
             await PostAsync(details.ChannelId, text.ToString());
         }
 
@@ -318,7 +320,7 @@ namespace NivBot.Features.Competitions
             {
                 await rest.SendMessageAsync((ulong)channelId, new MessageProperties
                 {
-                    Content = content.Length > 2000 ? content[..2000] : content,
+                    Content = DiscordText.Clip(content),
                     AllowedMentions = AllowedMentionsProperties.None
                 });
             }

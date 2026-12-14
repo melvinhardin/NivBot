@@ -1,11 +1,12 @@
-﻿using NivBot.DataLayer.Models;
+using NivBot.DataLayer.Models;
+using NivBot.Features.Shared;
 
 namespace NivBot.Features.GoodplaceTask
 {
     // Sizes tasks so they take roughly TaskOptions.MinHours - MaxHours at the (scaled) seeded rates.
     public sealed class TaskGoalCalculator(TaskOptions options)
     {
-        private const long MaxXp = 200_000_000;
+        private const long MaxXp = OsrsLevels.MaxXp;
 
         public double RollHours()
         {

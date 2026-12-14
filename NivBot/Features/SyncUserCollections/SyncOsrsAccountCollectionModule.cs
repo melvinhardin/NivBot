@@ -32,7 +32,7 @@ namespace NivBot.Features.SyncUserCollections
             {
                 try
                 {
-                    reply = await syncAccountItems.SyncGroupAccountCollog(groupid) switch
+                    reply = await syncAccountItems.SyncGroupCollectionsAsync(groupid) switch
                     {
                         SyncOsrsAccountCollectionResult.Success =>
                             "Group collections were updated",

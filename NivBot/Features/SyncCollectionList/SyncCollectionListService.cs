@@ -1,62 +1,59 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using NivBot.DataLayer;
+using NivBot.ExternalServicesLayer;
 using NivBot.ExternalServicesLayer.TempleAPI;
+using Item = NivBot.DataLayer.Models.Item;
 
-namespace NivBot.Features.SyncCollectionList
+namespace NivBot.Features.SyncCollectionList;
+
+// /syncitems: copies TempleOSRS's list of collection log items into the Items table.
+public class SyncCollectionListService(GoodplaceContext db, ITempleService templeApi, ILogger<SyncCollectionListService> logger)
 {
-    public class SyncCollectionListService(GoodplaceContext db, ITempleService templeApi)
+    public async Task<SyncCollectionListResult> SyncItemListAsync()
     {
-        public async Task<SyncCollectionListResult> SyncItemList()
+        Dictionary<int, string>? templeItems;
+        try
         {
-            // Get both item data lists. Return relevant failures if any connection fails.
-            List<DataLayer.Models.Item> currentDbItems;
-            try
-            {
-                currentDbItems = await db.Items.ToListAsync();
-            }
-            catch(Exception ex)
-            {
-                return SyncCollectionListResult.FailureDbConnection;
-            }
-
-            Dictionary<int, string> currentTempleItems;
-            try 
-            {
-                currentTempleItems = await templeApi.GetItemListAsync();
-            }
-            catch(Exception ex) 
-            {
-                return SyncCollectionListResult.FailureTempleApiConnection;
-            }
-            
-            // Make a dictionary from the db list on the osrs item id.
-            var dbDict = currentDbItems.ToDictionary(x => x.OsrsId);
-
-            // Check if item in Db
-            var addedItems = currentTempleItems.Keys.Except(dbDict.Keys).ToList();
-
-            // Update the names of items that were renamed on Temple
-            foreach (DataLayer.Models.Item item in currentDbItems)
-            {
-                if (currentTempleItems.TryGetValue(item.OsrsId, out string? templeName) && item.OsrsName != templeName)
-                {
-                    item.OsrsName = templeName;
-                }
-            }
-
-            // Add new Items 
-            List<NivBot.DataLayer.Models.Item> newItems = addedItems.Select(x => new NivBot.DataLayer.Models.Item
-            {
-                OsrsId = x,
-                OsrsName = currentTempleItems[x],
-                Points = 0
-            }).ToList();
-            db.Items.AddRange(newItems);
-            try { await db.SaveChangesAsync(); }
-            catch (Exception ex) { return SyncCollectionListResult.FailureDbSave; }
-
-            // Return Success state
-            return SyncCollectionListResult.SuccessSync;
+            templeItems = await templeApi.GetItemListAsync();
         }
+        catch (Exception ex) when (ExternalFailure.IsExpected(ex))
+        {
+            logger.LogWarning(ex, "Reading the TempleOSRS item list failed");
+            return new(SyncCollectionListStatus.FailureTempleApiConnection);
+        }
+        if (templeItems == null) { return new(SyncCollectionListStatus.FailureTempleApiConnection); }
+
+        // Item names aren't unique, the OSRS id is
+        Dictionary<int, Item> dbItems = (await db.Items.ToListAsync())
+            .GroupBy(x => x.OsrsId)
+            .ToDictionary(x => x.Key, x => x.First());
+
+        int renamed = 0;
+        foreach (Item item in dbItems.Values)
+        {
+            if (templeItems.TryGetValue(item.OsrsId, out string? templeName) && item.OsrsName != templeName)
+            {
+                item.OsrsName = templeName;
+                renamed++;
+            }
+        }
+
+        List<Item> added = templeItems
+            .Where(x => !dbItems.ContainsKey(x.Key))
+            .Select(x => new Item { OsrsId = x.Key, OsrsName = x.Value })
+            .ToList();
+        db.Items.AddRange(added);
+
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex)
+        {
+            logger.LogError(ex, "Saving the synced items failed");
+            return new(SyncCollectionListStatus.FailureDbSave);
+        }
+        return new(SyncCollectionListStatus.Success, added.Count, renamed);
     }
 }

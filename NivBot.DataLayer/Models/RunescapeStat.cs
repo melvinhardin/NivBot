@@ -1,16 +1,13 @@
 ﻿using NivBot.DataLayer.Enums;
-using System;
-using System.Collections.Generic;
-using System.Text;
 
-namespace NivBot.DataLayer.Models
+namespace NivBot.DataLayer.Models;
+
+// XP in one skill on one account, as last read from the hiscores.
+public class RunescapeStat
 {
-    public class RunescapeStat
-    {
-        public int RunescapeAccountId { get; set; }
-        public RunescapeAccount RunescapeAccount { get; set; }
+    public int RunescapeAccountId { get; set; }
+    public RunescapeAccount RunescapeAccount { get; set; } = null!;
 
-        public Skills Skill { get; set; }
-        public int Xp { get; set; }
-    }
+    public Skills Skill { get; set; }
+    public int Xp { get; set; }
 }

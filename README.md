@@ -10,11 +10,27 @@ Personal project for discord, osrs and other things
 4. In Discord, run `/syncactivities` once (and again after Jagex adds bosses), then `/syncitems`.
 5. Give the bot the **Manage Roles** permission and drag its role above every role it should hand out.
 
+The bot refuses to start with a missing token or connection string, or an invalid setting, and says which one.
+
+## Development
+
+Requires the .NET 10 SDK (or newer) and Docker. `CLAUDE.md` has the conventions, also for AI coding agents.
+
+```
+dotnet build NivBot.slnx
+dotnet test --solution NivBot.slnx
+```
+
+The tests in `NivBot.Tests/Unit` need nothing; the ones in `NivBot.Tests/Integration` start a throwaway PostgreSQL
+container and are skipped when Docker isn't running. A test also fails when the model has changes without a migration.
 After changing anything in `NivBot.DataLayer`, add a migration:
 
 ```
 dotnet ef migrations add <Name> --project NivBot
 ```
+
+Work on a branch and open a pull request: CI builds it (warnings are errors), runs all tests and builds the docker
+image. Dependabot opens weekly pull requests for package updates; merge them when CI is green.
 
 ## Running in docker
 
@@ -28,9 +44,51 @@ TEMPLE_GROUP_KEY=...
 WOM_GROUP_ID=...
 WOM_GROUP_VERIFICATION_CODE=...
 ROLES_ANNOUNCEMENT_CHANNEL_ID=...
+# Optional
+POSTGRES_VERSION=18
+BACKUP_KEEP_DAYS=14
+NIVBOT_TAG=latest
 ```
 
-Then `docker compose --profile bot up -d --build`. `POSTGRES_PASSWORD` only takes effect when the database volume is created; an existing volume keeps its password.
+Then `docker compose --profile bot up -d` (add `--build` to build from your checkout instead of pulling the image).
+`POSTGRES_PASSWORD` only takes effect when the database volume is created; an existing volume keeps its password.
+Container logs are rotated (5 × 10 MB per container): `docker compose logs -f nivbot`.
+
+## Deployment (CI/CD)
+
+`.github/workflows/ci-cd.yml` runs on every pull request and push. On a push to `main` it also publishes the image
+to `ghcr.io/melvinhardin/nivbot` (tags `latest` and `sha-<commit>`) and, once configured, deploys it:
+
+1. On the server: install Docker, clone this repository, create `.env` (see above) and log in to the registry once
+   with a GitHub token that has `read:packages`: `docker login ghcr.io -u <github user>`.
+2. Create an SSH key pair for deploys and add the public key to the server's `~/.ssh/authorized_keys`.
+3. In GitHub, Settings → Secrets and variables → Actions:
+   - variables `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_PATH` (the clone on the server)
+   - secrets `DEPLOY_SSH_KEY` (the private key) and `DEPLOY_KNOWN_HOSTS` (output of `ssh-keyscan <host>`)
+4. Optional: Settings → Environments → `production` → required reviewers, to approve every deploy by hand.
+
+The deploy runs `git pull`, `docker compose --profile bot pull nivbot` and `up -d` on the server. Without
+`DEPLOY_HOST` the job is skipped and you update by hand with the same commands.
+To roll back, set `NIVBOT_TAG=sha-<older commit>` in the server's `.env` and run `docker compose --profile bot up -d`.
+
+## Backups
+
+With the `bot` profile, the `backup` service writes `backups/nivbot-<date>.dump` every day and deletes dumps older
+than `BACKUP_KEEP_DAYS`. Copy that folder somewhere else now and then. To restore a dump (stop the bot first):
+
+```
+docker compose --profile bot stop nivbot
+docker compose exec -T postgres pg_restore -U postgres -d postgres --clean --if-exists < backups/nivbot-<date>.dump
+docker compose --profile bot start nivbot
+```
+
+## Upgrading PostgreSQL
+
+The database image is pinned to a major version (`POSTGRES_VERSION`, default 18) because a new major can't read
+the old data directory. To move to a new major: make a fresh dump, stop everything, remove the volume
+(`docker volume rm <project>_postgres_data`), set the new `POSTGRES_VERSION`, start postgres and restore the dump
+as above. If your database was created by the old `postgres:latest` image, check its version first:
+`docker compose exec postgres psql -U postgres -c "show server_version"` and set `POSTGRES_VERSION` to match.
 
 ## Commands
 

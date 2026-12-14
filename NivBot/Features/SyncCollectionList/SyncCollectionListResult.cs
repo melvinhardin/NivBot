@@ -1,14 +1,10 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+﻿namespace NivBot.Features.SyncCollectionList;
 
-namespace NivBot.Features.SyncCollectionList
+public enum SyncCollectionListStatus
 {
-    public enum SyncCollectionListResult
-    {
-        FailureTempleApiConnection,
-        FailureDbConnection,
-        FailureDbSave,
-        SuccessSync,
-    }
+    FailureTempleApiConnection,
+    FailureDbSave,
+    Success
 }
+
+public sealed record SyncCollectionListResult(SyncCollectionListStatus Status, int Added = 0, int Renamed = 0);

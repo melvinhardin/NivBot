@@ -23,19 +23,16 @@ namespace NivBot.Features.Shared
         public async ValueTask<IEnumerable<ApplicationCommandOptionChoiceProperties>?> GetChoicesAsync(ApplicationCommandInteractionDataOption option, AutocompleteInteractionContext context)
         {
             string search = Autocomplete.Search(option);
-            List<string> bossNames = (await db.Bosses.AsNoTracking().Select(x => x.OsrsName).ToListAsync())
-                .Select(x => x.ToLowerInvariant())
-                .ToList();
 
-            List<string> names = (await db.Activities
-                    .AsNoTracking()
-                    .Where(x => x.OsrsName.ToLower().Contains(search))
-                    .OrderBy(x => x.OsrsName)
-                    .Select(x => x.OsrsName)
-                    .ToListAsync())
-                .Where(x => bossNames.Contains(x.ToLowerInvariant()))
+            // One query per keystroke: bosses are matched to activities by name, case insensitive
+            List<string> names = await db.Activities
+                .AsNoTracking()
+                .Where(x => x.OsrsName.ToLower().Contains(search)
+                    && db.Bosses.Any(b => b.OsrsName.ToLower() == x.OsrsName.ToLower()))
+                .OrderBy(x => x.OsrsName)
+                .Select(x => x.OsrsName)
                 .Take(Autocomplete.MaxChoices)
-                .ToList();
+                .ToListAsync();
 
             return names.Select(x => new ApplicationCommandOptionChoiceProperties(Autocomplete.Clip(x), Autocomplete.Clip(x)));
         }

@@ -1,15 +1,12 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+﻿namespace NivBot.DataLayer.Models;
 
-namespace NivBot.DataLayer.Models
+// A boss, clue or minigame from the hiscores, synced with /syncactivities.
+public class Activity
 {
-    public class Activity
-    {
-        public int Id { get; set; }
-        public required int OsrsId { get; set; }
-        public required string OsrsName { get; set; }
-        public int Points { get; set; } = 0;
-        
-    }
+    public int Id { get; set; }
+    public required int OsrsId { get; set; }
+    public required string OsrsName { get; set; }
+
+    // Bonus points (and currency) for completing a boss task of this activity, set with /setbosspoints.
+    public int Points { get; set; }
 }

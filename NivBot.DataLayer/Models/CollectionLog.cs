@@ -1,18 +1,12 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+﻿namespace NivBot.DataLayer.Models;
 
-namespace NivBot.DataLayer.Models
+// How many of an item one account has in its collection log, as last read from TempleOSRS.
+public class CollectionLog
 {
-    public class CollectionLog
-    {
-        public int Amount { get; set; }
-        public int ItemId { get; set; }
-        public Item Item { get; set; }
+    public int Amount { get; set; }
+    public int ItemId { get; set; }
+    public Item Item { get; set; } = null!;
 
-        public int RunescapeAccountId { get; set; }
-        public RunescapeAccount RunescapeAccount { get; set; }
-        
-
-    }
+    public int RunescapeAccountId { get; set; }
+    public RunescapeAccount RunescapeAccount { get; set; } = null!;
 }

@@ -1,5 +1,6 @@
 using NetCord;
 using NetCord.Rest;
+using NivBot.Features.Shared;
 using System.Globalization;
 
 namespace NivBot.Features.GoodplaceTask
@@ -120,7 +121,7 @@ namespace NivBot.Features.GoodplaceTask
             return $"{kind} task: **{task.Name}**, {Number(task.Gained)} / {Number(task.Required)} {unit} ({percent}%).";
         }
 
-        private static string Number(long value) => value.ToString("N0", CultureInfo.InvariantCulture);
+        private static string Number(long value) => DiscordText.Number(value);
 
         private static string Duration(TimeSpan time)
         {

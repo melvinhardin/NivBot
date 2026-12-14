@@ -1,0 +1,48 @@
+# Weekly pull requests for outdated dependencies. CI runs on each one, so a green PR is safe to merge.
+# Major versions of the .NET / EF Core stack and of PostgreSQL are ignored: those are deliberate upgrades
+# (the bot stays on .NET 10 LTS until a planned move, and a PostgreSQL major needs a dump/restore).
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      dotnet:
+        patterns: ["Microsoft.*", "Npgsql*", "EFCore.*"]
+      netcord:
+        patterns: ["NetCord*"]
+      tests:
+        patterns: ["xunit*", "Testcontainers*"]
+    ignore:
+      - dependency-name: "Microsoft.EntityFrameworkCore*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Npgsql*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: "/NivBot"
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: "dotnet/*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: docker-compose
+    directory: "/"
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]

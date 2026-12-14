@@ -1,41 +1,39 @@
-﻿using NetCord;
+﻿using Microsoft.Extensions.Logging;
+using NetCord;
 using NetCord.Rest;
 using NetCord.Services.ApplicationCommands;
 
-namespace NivBot.Features.SyncCollectionList
-{
-    public class SyncCollectionListModule(SyncCollectionListService syncItems) : ApplicationCommandModule<ApplicationCommandContext>
-    {
-        // Admin only, see SyncActivitiesModule
-        [SlashCommand("syncitems", "Attempt to add new items to the database",
-            DefaultGuildPermissions = Permissions.Administrator,
-            Contexts = new[] { InteractionContextType.Guild })]
-        public async Task SyncItems()
-        {
-            await Context.Interaction.SendResponseAsync(InteractionCallback.DeferredMessage(NetCord.MessageFlags.Ephemeral));
+namespace NivBot.Features.SyncCollectionList;
 
-            // Making sure whatever happens on the bot side, the user always gets a response. 
-            string reply;
-            try
+public class SyncCollectionListModule(SyncCollectionListService syncItems, ILogger<SyncCollectionListModule> logger) : ApplicationCommandModule<ApplicationCommandContext>
+{
+    // Admin only, see SyncActivitiesModule
+    [SlashCommand("syncitems", "Add new collection log items from TempleOSRS to the database",
+        DefaultGuildPermissions = Permissions.Administrator,
+        Contexts = new[] { InteractionContextType.Guild })]
+    public async Task SyncItemsAsync()
+    {
+        await RespondAsync(InteractionCallback.DeferredMessage(MessageFlags.Ephemeral));
+
+        // Whatever happens on the bot side, the user always gets a response.
+        string reply;
+        try
+        {
+            SyncCollectionListResult result = await syncItems.SyncItemListAsync();
+            reply = result.Status switch
             {
-                reply = await syncItems.SyncItemList() switch
-                {
-                    SyncCollectionListResult.FailureDbConnection =>
-                        "Failed, could not connect to the database",
-                    SyncCollectionListResult.FailureDbSave =>
-                        "Failed saving to the database",
-                    SyncCollectionListResult.FailureTempleApiConnection =>
-                        "Failed, could not connect to the Temple API",
-                    SyncCollectionListResult.SuccessSync =>
-                        "New items were added to the database",
-                    _ => "Something terrible happened!"
-                };
-            }
-            catch (Exception ex)
-            {
-                reply = "Something went wrong, try again later.";
-            }
-            await Context.Interaction.ModifyResponseAsync(message => message.WithContent(reply));
+                SyncCollectionListStatus.FailureDbSave => "Failed saving to the database",
+                SyncCollectionListStatus.FailureTempleApiConnection => "Failed, could not connect to the TempleOSRS API",
+                SyncCollectionListStatus.Success when result.Added + result.Renamed == 0 => "Success, the item list was already up to date",
+                SyncCollectionListStatus.Success => $"Success: {result.Added} new items, {result.Renamed} renamed",
+                _ => "Something went wrong, try again later."
+            };
         }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "/syncitems failed");
+            reply = "Something went wrong, try again later.";
+        }
+        await ModifyResponseAsync(message => message.Content = reply);
     }
 }

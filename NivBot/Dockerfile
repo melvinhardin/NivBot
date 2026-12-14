@@ -1,29 +1,30 @@
-# See https://aka.ms/customizecontainer to learn how to customize your debug container and how Visual Studio uses this Dockerfile to build your images for faster debugging.
+# Build from the repository root: docker build -f NivBot/Dockerfile .
+# The stage names (base, build, publish, final) are the ones Visual Studio's container tools expect.
 
-# This stage is used when running from VS in fast mode (Default for Debug configuration)
+# Runtime image. Visual Studio's fast mode (Debug) runs the app on this stage.
 FROM mcr.microsoft.com/dotnet/runtime:10.0 AS base
+# Non-root user built into the .NET images
 USER $APP_UID
 WORKDIR /app
 
-
-# This stage is used to build the service project
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
+# Restore first, from the project files only, so the package layer is cached until a dependency changes
+COPY ["global.json", "Directory.Build.props", "Directory.Packages.props", "./"]
 COPY ["NivBot/NivBot.csproj", "NivBot/"]
 COPY ["NivBot.DataLayer/NivBot.DataLayer.csproj", "NivBot.DataLayer/"]
-RUN dotnet restore "./NivBot/NivBot.csproj"
-COPY . .
-WORKDIR "/src/NivBot"
-RUN dotnet build "./NivBot.csproj" -c $BUILD_CONFIGURATION -o /app/build
+RUN dotnet restore "NivBot/NivBot.csproj"
+COPY ["NivBot/", "NivBot/"]
+COPY ["NivBot.DataLayer/", "NivBot.DataLayer/"]
 
-# This stage is used to publish the service project to be copied to the final stage
 FROM build AS publish
 ARG BUILD_CONFIGURATION=Release
-RUN dotnet publish "./NivBot.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false
+RUN dotnet publish "NivBot/NivBot.csproj" -c $BUILD_CONFIGURATION -o /app/publish --no-restore /p:UseAppHost=false
 
-# This stage is used in production or when running from VS in regular mode (Default when not using the Debug configuration)
+# The image that runs in production. Settings come from environment variables (see compose.yaml).
 FROM base AS final
 WORKDIR /app
 COPY --from=publish /app/publish .
+ENV DOTNET_ENVIRONMENT=Production
 ENTRYPOINT ["dotnet", "NivBot.dll"]

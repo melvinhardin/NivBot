@@ -1,51 +1,49 @@
 ﻿using Microsoft.EntityFrameworkCore;
-using System;
-using System.Collections.Generic;
-using System.Text;
-using System.Linq;
-using Microsoft.Extensions.Logging;
-using Npgsql;
 using NivBot.DataLayer.Models;
-using NivBot.DataLayer.TypeConfiguration;
 
+namespace NivBot.DataLayer;
 
-namespace NivBot.DataLayer
+public class GoodplaceContext(DbContextOptions<GoodplaceContext> options) : DbContext(options)
 {
-    public class GoodplaceContext : DbContext
+    public DbSet<Wallet> Wallets => Set<Wallet>();
+    public DbSet<RunescapeAccount> RunescapeAccounts => Set<RunescapeAccount>();
+    public DbSet<GoodplaceUser> GoodplaceUsers => Set<GoodplaceUser>();
+    public DbSet<CollectionLog> CollectionLogs => Set<CollectionLog>();
+    public DbSet<ActivityLog> ActivityLogs => Set<ActivityLog>();
+    public DbSet<Item> Items => Set<Item>();
+    public DbSet<Activity> Activities => Set<Activity>();
+    public DbSet<DiscordMessage> DiscordMessages => Set<DiscordMessage>();
+    public DbSet<CompetitionProviderDetails> CompetitionProvidersDetails => Set<CompetitionProviderDetails>();
+    public DbSet<GoodplaceSkillTask> GoodplaceSkillTasks => Set<GoodplaceSkillTask>();
+    public DbSet<GoodplaceActivityTask> GoodplaceActivityTasks => Set<GoodplaceActivityTask>();
+    public DbSet<RunescapeStat> RunescapeStats => Set<RunescapeStat>();
+    public DbSet<Skill> Skills => Set<Skill>();
+    public DbSet<ActivityCompetition> ActivityCompetitions => Set<ActivityCompetition>();
+    public DbSet<SkillCompetition> SkillCompetitions => Set<SkillCompetition>();
+    public DbSet<GlobalActivityBlocklist> GlobalActivityBlockLists => Set<GlobalActivityBlocklist>();
+    public DbSet<ActivityTaskBlocklist> ActivityTaskBlockLists => Set<ActivityTaskBlocklist>();
+    public DbSet<SkillTaskBlocklist> SkillTaskBlockLists => Set<SkillTaskBlocklist>();
+    public DbSet<DiscordRole> DiscordRoles => Set<DiscordRole>();
+    public DbSet<SkillRate> SkillRates => Set<SkillRate>();
+    public DbSet<Boss> Bosses => Set<Boss>();
+    public DbSet<RoleProgressNotice> RoleProgressNotices => Set<RoleProgressNotice>();
+
+    // Adds points and currency to the user's wallet in one statement, creating the wallet when it doesn't exist.
+    // Atomic in PostgreSQL, so concurrent payouts never overwrite each other. Runs in the current transaction
+    // when there is one: start one with Database.BeginTransactionAsync to pay out together with other changes.
+    public Task AddToWalletAsync(int goodplaceUserId, int points, int currency, CancellationToken cancellationToken = default)
     {
-        public GoodplaceContext(DbContextOptions<GoodplaceContext> options)
-        : base(options)
-        {
-        }
-        public bool LoggingEnabled { get; set; }
+        if (points == 0 && currency == 0) { return Task.CompletedTask; }
 
-        public DbSet<Wallet> Wallets => Set<Wallet>();
-        public DbSet<RunescapeAccount> RunescapeAccounts => Set<RunescapeAccount>();
-        public DbSet<GoodplaceUser> GoodplaceUsers => Set<GoodplaceUser>();
-        public DbSet<CollectionLog> CollectionLogs => Set<CollectionLog>();
-        public DbSet<ActivityLog> ActivityLogs => Set<ActivityLog>();
-        public DbSet<Item> Items => Set<Item>();
-        public DbSet<Activity> Activities => Set<Activity>();
-        public DbSet<DiscordMessage> DiscordMessages => Set<DiscordMessage>();
-        public DbSet<CompetitionProviderDetails> CompetitionProvidersDetails => Set<CompetitionProviderDetails>();
-        public DbSet<GoodplaceSkillTask> GoodplaceSkillTasks => Set<GoodplaceSkillTask>();
-        public DbSet<GoodplaceActivityTask> GoodplaceActivityTasks => Set<GoodplaceActivityTask>();
-        public DbSet<RunescapeStat> RunescapeStats => Set<RunescapeStat>();
-        public DbSet<Skill> Skills => Set<Skill>();
-        public DbSet<ActivityCompetition> ActivityCompetitions => Set<ActivityCompetition>();
-        public DbSet<SkillCompetition> SkillCompetitions => Set<SkillCompetition>();
-        public DbSet<GlobalActivityBlocklist> GlobalActivityBlockLists => Set<GlobalActivityBlocklist>();
-        public DbSet<ActivityTaskBlocklist> ActivityTaskBlockLists => Set<ActivityTaskBlocklist>();
-        public DbSet<SkillTaskBlocklist> SkillTaskBlockLists => Set<SkillTaskBlocklist>();
-        public DbSet<DiscordRole> DiscordRoles => Set<DiscordRole>();
-        public DbSet<SkillRate> SkillRates => Set<SkillRate>();
-        public DbSet<Boss> Bosses => Set<Boss>();
-        public DbSet<RoleProgressNotice> RoleProgressNotices => Set<RoleProgressNotice>();
-
-
-
-        protected override void OnModelCreating(ModelBuilder modelBuilder) =>
-            modelBuilder.ApplyConfigurationsFromAssembly(typeof(GoodplaceContext).Assembly);
-        
+        return Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO "Wallets" ("GoodplaceUserId", "GoodplacePoints", "GoodplaceCurrency")
+            VALUES ({goodplaceUserId}, {points}, {currency})
+            ON CONFLICT ("GoodplaceUserId") DO UPDATE
+            SET "GoodplacePoints" = "Wallets"."GoodplacePoints" + EXCLUDED."GoodplacePoints",
+                "GoodplaceCurrency" = "Wallets"."GoodplaceCurrency" + EXCLUDED."GoodplaceCurrency"
+            """, cancellationToken);
     }
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(GoodplaceContext).Assembly);
 }

@@ -94,7 +94,7 @@ namespace NivBot.Features.Competitions
                 logger.LogError(ex, "/competition list failed");
                 reply = "Something went wrong, try again later.";
             }
-            await ModifyResponseAsync(message => message.Content = reply.Length > 2000 ? reply[..2000] : reply);
+            await ModifyResponseAsync(message => message.Content = DiscordText.Clip(reply));
         }
 
         [SubSlashCommand("delete", "Delete a competition at the provider and here")]
@@ -118,6 +118,6 @@ namespace NivBot.Features.Competitions
             await ModifyResponseAsync(message => message.Content = reply);
         }
 
-        private static long ToUnix(DateTime utc) => new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)).ToUnixTimeSeconds();
+        private static long ToUnix(DateTime utc) => DiscordText.UnixSeconds(utc);
     }
 }

@@ -120,6 +120,6 @@ namespace NivBot.Features.Points
             await ModifyResponseAsync(message => message.Content = reply);
         }
 
-        private static string Number(long value) => value.ToString("N0", CultureInfo.InvariantCulture);
+        private static string Number(long value) => DiscordText.Number(value);
     }
 }

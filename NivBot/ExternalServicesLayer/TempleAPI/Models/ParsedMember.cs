@@ -1,13 +1,7 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+﻿namespace NivBot.ExternalServicesLayer.TempleAPI.Models;
 
-
-namespace NivBot.ExternalServicesLayer.TempleAPI.Models
+public class ParsedMember
 {
-    public class ParsedMember
-    {
-        public string OsrsName { get; set; }
-        public ICollection<ParsedItem> Items { get; set; }
-    }
+    public required string OsrsName { get; set; }
+    public required ICollection<ParsedItem> Items { get; set; }
 }

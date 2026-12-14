@@ -1,0 +1,178 @@
+using NivBot.DataLayer.Enums;
+using NivBot.DataLayer.Models;
+using NivBot.Features.GoodplaceTask;
+
+namespace NivBot.Tests.Unit;
+
+public class TaskGoalCalculatorTests
+{
+    private static TaskGoalCalculator Calculator(double skillMultiplier = 1, double bossMultiplier = 1, double min = 1.5, double max = 2.5) =>
+        new(new TaskOptions { SkillRateMultiplier = skillMultiplier, BossRateMultiplier = bossMultiplier, MinHours = min, MaxHours = max });
+
+    private static SkillRate Rate(int startXp, int xpPerHour) =>
+        new() { Skill = Skills.Cooking, StartXp = startXp, XpPerHour = xpPerHour, Method = "test" };
+
+    [Fact]
+    public void XpToGain_uses_the_bracket_rate_and_the_multiplier()
+    {
+        long xp = Calculator(skillMultiplier: 0.5).XpToGain([Rate(0, 100_000)], currentXp: 0, hours: 2);
+        Assert.Equal(100_000, xp);
+    }
+
+    [Fact]
+    public void XpToGain_moves_into_the_faster_bracket()
+    {
+        // One hour to reach 10k at 10k/h, then one hour at 100k/h
+        long xp = Calculator().XpToGain([Rate(10_000, 100_000), Rate(0, 10_000)], currentXp: 0, hours: 2);
+        Assert.Equal(110_000, xp);
+    }
+
+    [Fact]
+    public void XpToGain_starts_in_the_bracket_of_the_current_xp()
+    {
+        long xp = Calculator().XpToGain([Rate(0, 10_000), Rate(10_000, 100_000)], currentXp: 50_000, hours: 1);
+        Assert.Equal(100_000, xp);
+    }
+
+    [Fact]
+    public void XpToGain_rounds_up_to_a_whole_hundred()
+    {
+        long xp = Calculator().XpToGain([Rate(0, 1_001)], currentXp: 0, hours: 1);
+        Assert.Equal(1_100, xp);
+    }
+
+    [Fact]
+    public void XpToGain_stops_at_200m()
+    {
+        long xp = Calculator().XpToGain([Rate(0, 5_000_000)], currentXp: 199_999_950, hours: 2);
+        Assert.Equal(50, xp);
+    }
+
+    [Fact]
+    public void XpToGain_is_zero_without_usable_rates()
+    {
+        Assert.Equal(0, Calculator().XpToGain([], 0, 2));
+        Assert.Equal(0, Calculator().XpToGain([Rate(0, 0)], 0, 2));
+    }
+
+    [Fact]
+    public void KillsToGet_scales_the_rate()
+    {
+        var boss = new Boss { OsrsName = "Vorkath", KillsPerHour = 30 };
+        Assert.Equal(30, Calculator(bossMultiplier: 0.5).KillsToGet(boss, currentKc: 500, hours: 2));
+    }
+
+    [Fact]
+    public void KillsToGet_is_at_least_one()
+    {
+        var boss = new Boss { OsrsName = "Slow", KillsPerHour = 0.1 };
+        Assert.Equal(1, Calculator().KillsToGet(boss, currentKc: 100, hours: 1));
+    }
+
+    [Fact]
+    public void KillsToGet_reaches_the_hiscores_minimum()
+    {
+        var boss = new Boss { OsrsName = "Zulrah", KillsPerHour = 10, MinimumKc = 50 };
+        Assert.Equal(45, Calculator().KillsToGet(boss, currentKc: 5, hours: 1));
+    }
+
+    [Fact]
+    public void RollHours_stays_within_the_configured_range()
+    {
+        TaskGoalCalculator calculator = Calculator(min: 1, max: 3);
+        for (int i = 0; i < 1000; i++)
+        {
+            double hours = calculator.RollHours();
+            Assert.InRange(hours, 1, 3);
+        }
+    }
+}
+
+public class TaskMessagesTests
+{
+    [Theory]
+    [InlineData("0:5", TaskType.Skill, 5)]
+    [InlineData("1:42", TaskType.Boss, 42)]
+    public void TryParseBlockValue_reads_menu_values(string value, TaskType type, int id)
+    {
+        Assert.True(TaskMessages.TryParseBlockValue(value, out var task));
+        Assert.Equal((type, id), task);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("0")]
+    [InlineData("x:1")]
+    [InlineData("9:1")]
+    [InlineData("0:1:2")]
+    public void TryParseBlockValue_rejects_garbage(string value) =>
+        Assert.False(TaskMessages.TryParseBlockValue(value, out _));
+
+    [Fact]
+    public void Progress_shows_the_percentage()
+    {
+        var result = new GoodplaceTaskResult(GoodplaceTaskStatus.InProgress, new TaskProgress(TaskType.Skill, "Cooking", 50_000, 100_000));
+        Assert.Equal("Skill task: **Cooking**, 50,000 / 100,000 XP (50%).", TaskMessages.Render(result, TaskType.Skill));
+    }
+
+    [Fact]
+    public void Completed_shows_the_reward_and_the_next_task()
+    {
+        var result = new GoodplaceTaskResult(
+            GoodplaceTaskStatus.Completed,
+            new TaskProgress(TaskType.Boss, "Vorkath", 0, 30),
+            PreviousTaskName: "Zulrah",
+            PointsAwarded: 7,
+            CurrencyAwarded: 7);
+
+        string text = TaskMessages.Render(result, TaskType.Boss);
+
+        Assert.Contains("**Zulrah**", text);
+        Assert.Contains("+7 points", text);
+        Assert.Contains("get **30** kills of **Vorkath**", text);
+    }
+
+    [Theory]
+    [InlineData(GoodplaceTaskStatus.InProgress, true)]
+    [InlineData(GoodplaceTaskStatus.Assigned, true)]
+    [InlineData(GoodplaceTaskStatus.SkipOnCooldown, true)]
+    [InlineData(GoodplaceTaskStatus.NotRegistered, false)]
+    [InlineData(GoodplaceTaskStatus.Error, false)]
+    public void Buttons_only_show_with_a_task(GoodplaceTaskStatus status, bool expected)
+    {
+        var result = new GoodplaceTaskResult(status, new TaskProgress(TaskType.Skill, "Cooking", 0, 1));
+        Assert.Equal(expected, TaskMessages.Components(result, TaskType.Skill).Any());
+    }
+
+    [Fact]
+    public void Completed_without_a_next_task_has_no_buttons()
+    {
+        var result = new GoodplaceTaskResult(GoodplaceTaskStatus.Completed, Task: null, PreviousTaskName: "Cooking");
+        Assert.Empty(TaskMessages.Components(result, TaskType.Skill));
+    }
+
+    [Fact]
+    public void Blocks_menu_is_capped_at_25_options()
+    {
+        List<BlockedTask> blocks = Enumerable.Range(1, 30).Select(i => new BlockedTask(TaskType.Boss, i, $"Boss {i}")).ToList();
+        Assert.Single(TaskMessages.BlocksMenu(blocks));
+        Assert.Empty(TaskMessages.BlocksMenu([]));
+    }
+}
+
+public class TaskOptionsTests
+{
+    [Fact]
+    public void Defaults_are_valid() => Assert.Empty(new TaskOptions().Validate());
+
+    [Fact]
+    public void Min_above_max_is_rejected() =>
+        Assert.NotEmpty(new TaskOptions { MinHours = 3, MaxHours = 2 }.Validate());
+
+    [Fact]
+    public void Default_exclusions_apply_until_configured()
+    {
+        Assert.Contains(Skills.Farming, new TaskOptions().GetExcludedSkills());
+        Assert.Equal([Skills.Cooking], new TaskOptions { ExcludedSkills = [Skills.Cooking] }.GetExcludedSkills());
+    }
+}

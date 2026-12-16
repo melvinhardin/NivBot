@@ -30,8 +30,8 @@ public class OsrsHighscoreServiceTests
     [Fact]
     public async Task Unknown_player_is_null()
     {
-        var service = new OsrsHighscoreService(FakeHandler.Client(HttpStatusCode.NotFound, "", out _));
-        Assert.Null(await service.GetPlayerStatsAsync("nobody"));
+        var service = new OsrsHighscoreService(FakeHandler.Client(HttpStatusCode.NotFound, "", out _), HiscoresThrottleTests.NewThrottle());
+        Assert.Null(await service.GetPlayerStatsAsync("nobody", TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -41,9 +41,9 @@ public class OsrsHighscoreServiceTests
             {"skills":[{"id":0,"name":"Overall","rank":1,"level":2277,"xp":4600000000}],
              "activities":[{"id":0,"name":"Vorkath","rank":5,"score":1234}]}
             """;
-        var service = new OsrsHighscoreService(FakeHandler.Client(HttpStatusCode.OK, json, out FakeHandler handler));
+        var service = new OsrsHighscoreService(FakeHandler.Client(HttpStatusCode.OK, json, out FakeHandler handler), HiscoresThrottleTests.NewThrottle());
 
-        var stats = await service.GetPlayerStatsAsync("niv lem");
+        var stats = await service.GetPlayerStatsAsync("niv lem", TestContext.Current.CancellationToken);
 
         Assert.NotNull(stats);
         Assert.Equal(4_600_000_000, stats.Skills[0].Xp);
@@ -54,8 +54,8 @@ public class OsrsHighscoreServiceTests
     [Fact]
     public async Task Server_errors_throw()
     {
-        var service = new OsrsHighscoreService(FakeHandler.Client(HttpStatusCode.ServiceUnavailable, "", out _));
-        await Assert.ThrowsAsync<HttpRequestException>(() => service.GetPlayerStatsAsync("x"));
+        var service = new OsrsHighscoreService(FakeHandler.Client(HttpStatusCode.ServiceUnavailable, "", out _), HiscoresThrottleTests.NewThrottle());
+        await Assert.ThrowsAsync<HttpRequestException>(() => service.GetPlayerStatsAsync("x", TestContext.Current.CancellationToken));
     }
 }
 

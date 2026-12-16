@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http.Resilience;
+using Polly;
 using NetCord;
 using NetCord.Hosting.Gateway;
 using NetCord.Hosting.Services.ApplicationCommands;
@@ -41,7 +42,7 @@ public static class ServiceRegistration
             .AddSingleton(BindValidated<TaskOptions>(configuration, "Tasks"))
             .AddSingleton(BindValidated<RolesOptions>(configuration, "Roles"))
             .AddSingleton(BindValidated<CompetitionOptions>(configuration, "Competitions"))
-            .AddSingleton(configuration.GetSection("Osrs").Get<OsrsOptions>() ?? new OsrsOptions())
+            .AddSingleton(BindValidated<OsrsOptions>(configuration, "Osrs"))
             .AddSingleton(configuration.GetSection("Temple").Get<TempleOptions>() ?? new TempleOptions());
         WiseOldManOptions womOptions = configuration.GetSection("WiseOldMan").Get<WiseOldManOptions>() ?? new WiseOldManOptions();
         services.AddSingleton(womOptions);
@@ -83,17 +84,20 @@ public static class ServiceRegistration
         return services;
     }
 
-    // Typed HttpClients for the OSRS hiscores, TempleOSRS and Wise Old Man, each with retries, timeouts and a
-    // circuit breaker (Microsoft.Extensions.Http.Resilience). These sites go down or slow down regularly.
+    // Typed HttpClients for the OSRS hiscores, TempleOSRS and Wise Old Man. TempleOSRS and Wise Old Man get retries,
+    // timeouts and a circuit breaker (Microsoft.Extensions.Http.Resilience): these sites go down or slow down regularly.
+    // The hiscores get only a timeout: Jagex blocks IPs that ask too often, so HiscoresThrottle spaces the requests
+    // out and a failed lookup is not retried.
     private static void AddExternalApis(IServiceCollection services, WiseOldManOptions womOptions)
     {
+        services.AddSingleton<HiscoresThrottle>();
         services
             .AddHttpClient<IOsrsHighscoreService, OsrsHighscoreService>(client =>
             {
                 client.BaseAddress = new Uri("https://secure.runescape.com/m=hiscore_oldschool/");
                 client.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
             })
-            .AddStandardResilienceHandler(ConfigureResilience);
+            .AddResilienceHandler("hiscores", pipeline => pipeline.AddTimeout(TimeSpan.FromSeconds(20)));
 
         services
             .AddHttpClient<ITempleService, TempleService>(client =>

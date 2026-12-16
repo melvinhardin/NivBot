@@ -39,6 +39,9 @@ without Docker. CI sets NIVBOT_REQUIRE_DOCKER=true, so there they must pass.
 - **External API failures** are checked with `ExternalFailure.IsExpected(ex)`; it includes the Polly exceptions
   from the resilience handlers configured in `ServiceRegistration`. Never retry POST requests.
 - **OSRS names** go through `OsrsNames.Normalize` before they are stored or compared.
+- **Jagex blocks IPs that call the hiscores too often.** Call them only through `IOsrsHighscoreService`: its
+  `HiscoresThrottle` sends one request per `Osrs:MinimumRequestInterval` (30 s), reuses a recent answer and pauses
+  after a 403/429/503. Never add retries to the hiscores client, never call it in parallel, and never lower the interval below 5 s.
 - Hiscores return -1 for unranked values; never overwrite a known value with -1 (see `ApplyStats`).
 - Messages never ping: set `AllowedMentions = AllowedMentionsProperties.None` when a message contains mentions.
 - New settings: a class implementing `IValidatedOptions`, bound with `BindValidated` in `ServiceRegistration`,

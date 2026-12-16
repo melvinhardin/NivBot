@@ -109,6 +109,10 @@ as above. If your database was created by the old `postgres:latest` image, check
 ## Tasks
 
 Task progress is summed over all linked accounts and read from the hiscores whenever a task command is used.
+Jagex blocks IPs that ask the hiscores too often, so the bot sends at most one hiscores request every
+`Osrs:MinimumRequestInterval` (30 seconds), for all commands and the role sync together. A command can take up to
+a minute per linked account when others are using the bot. A player looked up in the last minute isn't asked again,
+and when the hiscores answer "too many requests" the bot stops asking for 15 minutes.
 Goals are sized to `Tasks:MinHours`–`Tasks:MaxHours` using the rates in the `SkillRates` and `Bosses` tables,
 seeded from [Wise Old Man](https://github.com/wise-old-man/wise-old-man)'s efficiency rates and scaled by
 `Tasks:SkillRateMultiplier` / `Tasks:BossRateMultiplier`. Tune rates in pgAdmin; a skill or boss without a rate is never assigned.

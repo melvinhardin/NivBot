@@ -17,7 +17,7 @@ public sealed class FakeHiscores : IOsrsHighscoreService
 
     public void SetXp(string player, SkillEnum skill, long value) => xp[(player, skill)] = value;
 
-    public Task<PlayerStats?> GetPlayerStatsAsync(string name)
+    public Task<PlayerStats?> GetPlayerStatsAsync(string name, CancellationToken cancellationToken = default)
     {
         List<Skills> skills = [new Skills { Id = 0, Name = "Overall", Rank = 1, Level = 100, Xp = 100_000 }];
         skills.AddRange(Enum.GetValues<SkillEnum>().Select(skill => new Skills

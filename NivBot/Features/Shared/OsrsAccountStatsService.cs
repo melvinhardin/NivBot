@@ -43,7 +43,7 @@ public class OsrsAccountStatsService(GoodplaceContext db, IOsrsHighscoreService 
             PlayerStats? stats;
             try
             {
-                stats = await hiscores.GetPlayerStatsAsync(account.RunescapeName);
+                stats = await hiscores.GetPlayerStatsAsync(account.RunescapeName, cancellationToken);
             }
             catch (Exception ex) when (ExternalFailure.IsExpected(ex) && !cancellationToken.IsCancellationRequested)
             {

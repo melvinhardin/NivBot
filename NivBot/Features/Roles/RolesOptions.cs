@@ -8,7 +8,8 @@ public sealed class RolesOptions : IValidatedOptions
     // How often every member's roles are checked against the hiscores. 0 = only when an admin runs /roles sync.
     public TimeSpan SyncInterval { get; set; } = TimeSpan.FromHours(6);
 
-    // Pause between members during a sync, to go easy on the hiscores.
+    // Pause between members during a sync. The hiscores requests themselves are spaced out by
+    // Osrs:MinimumRequestInterval (see HiscoresThrottle), this is on top of that.
     public TimeSpan DelayBetweenMembers { get; set; } = TimeSpan.FromSeconds(1);
 
     // Channel for the "close to a role" posts (close_trigger). 0 = no posts.

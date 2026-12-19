@@ -3,8 +3,6 @@ using NetCord;
 using NetCord.Rest;
 using NetCord.Services.ApplicationCommands;
 using NivBot.Features.Shared;
-using System.Globalization;
-using System.Text;
 
 namespace NivBot.Features.Points
 {
@@ -39,20 +37,7 @@ namespace NivBot.Features.Points
             string reply;
             try
             {
-                List<LeaderboardEntry> entries = await pointsService.GetLeaderboardAsync(10);
-                if (entries.Count == 0)
-                {
-                    reply = "Nobody has points yet.";
-                }
-                else
-                {
-                    var text = new StringBuilder("**Goodplace leaderboard**\n");
-                    for (int i = 0; i < entries.Count; i++)
-                    {
-                        text.Append(CultureInfo.InvariantCulture, $"{i + 1}. <@{entries[i].DiscordUserId}>: {Number(entries[i].Points)} points\n");
-                    }
-                    reply = text.ToString();
-                }
+                reply = LeaderboardText.Render(await pointsService.GetLeaderboardAsync(10));
             }
             catch (Exception ex)
             {

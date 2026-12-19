@@ -71,6 +71,7 @@ services:
       WiseOldMan__GroupVerificationCode: ${WOM_GROUP_VERIFICATION_CODE:-}
       WiseOldMan__ApiKey: ${WOM_API_KEY:-}
       Roles__AnnouncementChannelId: ${ROLES_ANNOUNCEMENT_CHANNEL_ID:-0}
+      Leaderboard__ChannelId: ${LEADERBOARD_CHANNEL_ID:-0}
     depends_on:
       postgres:
         condition: service_healthy

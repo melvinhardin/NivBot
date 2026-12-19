@@ -42,6 +42,7 @@ public static class ServiceRegistration
             .AddSingleton(BindValidated<TaskOptions>(configuration, "Tasks"))
             .AddSingleton(BindValidated<RolesOptions>(configuration, "Roles"))
             .AddSingleton(BindValidated<CompetitionOptions>(configuration, "Competitions"))
+            .AddSingleton(BindValidated<LeaderboardOptions>(configuration, "Leaderboard"))
             .AddSingleton(BindValidated<OsrsOptions>(configuration, "Osrs"))
             .AddSingleton(configuration.GetSection("Temple").Get<TempleOptions>() ?? new TempleOptions());
         WiseOldManOptions womOptions = configuration.GetSection("WiseOldMan").Get<WiseOldManOptions>() ?? new WiseOldManOptions();
@@ -72,14 +73,17 @@ public static class ServiceRegistration
         services.AddScoped<GoodplaceTaskService>();
         services.AddSingleton<TaskGoalCalculator>();
         services.AddScoped<PointsService>();
+        services.AddScoped<LeaderboardPostService>();
         services.AddScoped<RoleRulesService>();
         services.AddScoped<RoleSyncService>();
         services.AddScoped<CompetitionService>();
 
-        // Background jobs: role sync every Roles:SyncInterval, competition results every 10 minutes
+        // Background jobs: role sync every Roles:SyncInterval, competition results every 10 minutes,
+        // the leaderboard post every day
         services.AddSingleton<RoleSyncTrigger>();
         services.AddHostedService<RoleSyncBackgroundService>();
         services.AddHostedService<CompetitionBackgroundService>();
+        services.AddHostedService<LeaderboardBackgroundService>();
 
         return services;
     }

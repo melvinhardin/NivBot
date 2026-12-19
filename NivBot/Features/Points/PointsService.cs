@@ -29,12 +29,12 @@ namespace NivBot.Features.Points
             return new WalletView(wallet.GoodplacePoints, wallet.GoodplaceCurrency, better + 1);
         }
 
-        public Task<List<LeaderboardEntry>> GetLeaderboardAsync(int count) =>
+        public Task<List<LeaderboardEntry>> GetLeaderboardAsync(int count, CancellationToken cancellationToken = default) =>
             db.Wallets
                 .OrderByDescending(x => x.GoodplacePoints)
                 .Take(count)
                 .Select(x => new LeaderboardEntry(x.GoodplaceUser.DiscordUserId, x.GoodplacePoints))
-                .ToListAsync();
+                .ToListAsync(cancellationToken);
 
         // item: the OSRS id from the autocomplete, or a name. Returns the item's name, null when not found.
         public async Task<string?> SetItemPointsAsync(string item, int points)

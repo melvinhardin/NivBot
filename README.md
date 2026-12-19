@@ -44,6 +44,7 @@ TEMPLE_GROUP_KEY=...
 WOM_GROUP_ID=...
 WOM_GROUP_VERIFICATION_CODE=...
 ROLES_ANNOUNCEMENT_CHANNEL_ID=...
+LEADERBOARD_CHANNEL_ID=...
 # Optional
 POSTGRES_VERSION=18
 BACKUP_KEEP_DAYS=14
@@ -105,6 +106,15 @@ as above. If your database was created by the old `postgres:latest` image, check
 | `/setitempoints`, `/setbosspoints` | admins | Points per collection log item / bonus points for a boss task of that boss |
 | `/roles add`, `remove`, `list`, `import`, `sync` | admins | Manage the roles the bot hands out |
 | `/competition create`, `list`, `delete` | admins | Skill / boss competitions on Wise Old Man or TempleOSRS |
+
+## Daily leaderboard
+
+Set `Leaderboard:ChannelId` (`LEADERBOARD_CHANNEL_ID` in `.env`) to a channel id (Discord developer mode:
+right-click the channel, Copy Channel ID) and restart the bot. It posts the top 25 there shortly after starting and
+updates it every day at `Leaderboard:RefreshTime` (UTC, default midnight). The bot edits the same message each day
+instead of posting a new one, so give the leaderboard a channel of its own; read-only for members works well.
+The bot needs View Channel, Read Message History and Send Messages there. If the message is deleted, the next
+refresh posts a new one.
 
 ## Tasks
 

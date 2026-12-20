@@ -44,6 +44,19 @@ public class GoodplaceContext(DbContextOptions<GoodplaceContext> options) : DbCo
             """, cancellationToken);
     }
 
+    // Takes points from the user's wallet, only when it holds at least that many. False when it doesn't (or there
+    // is no wallet), nothing changes then. The check and the subtraction are one statement, so two removals at
+    // once can't take the wallet below 0.
+    public async Task<bool> TryRemovePointsAsync(int goodplaceUserId, int points, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(points);
+
+        int changed = await Wallets
+            .Where(x => x.GoodplaceUserId == goodplaceUserId && x.GoodplacePoints >= points)
+            .ExecuteUpdateAsync(x => x.SetProperty(w => w.GoodplacePoints, w => w.GoodplacePoints - points), cancellationToken);
+        return changed > 0;
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(GoodplaceContext).Assembly);
 }

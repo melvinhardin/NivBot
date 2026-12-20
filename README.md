@@ -103,6 +103,8 @@ as above. If your database was created by the old `postgres:latest` image, check
 | `/points`, `/leaderboard` | everyone | Your points / the top 10 |
 | `/updateroles` | everyone | Check your achievements and update your roles right away |
 | `/syncactivities`, `/syncitems`, `/syncgroupitems` | admins | Sync activities, collection log items, group collection logs |
+| `/givepoints` | admins | Give a registered member points (no currency), 1 to 10,000 at a time |
+| `/removepoints` | admins | Take points (no currency) from a member, never below 0 |
 | `/setitempoints`, `/setbosspoints` | admins | Points per collection log item / bonus points for a boss task of that boss |
 | `/roles add`, `remove`, `list`, `import`, `sync` | admins | Manage the roles the bot hands out |
 | `/competition create`, `list`, `delete` | admins | Skill / boss competitions on Wise Old Man or TempleOSRS |

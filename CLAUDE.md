@@ -30,7 +30,8 @@ without Docker. CI sets NIVBOT_REQUIRE_DOCKER=true, so there they must pass.
 
 - **Pay out only with `GoodplaceContext.AddToWalletAsync`**, never by changing `Wallet` properties. It is an
   atomic SQL add; read-modify-write loses payouts when two features pay at once. Use a transaction when the
-  payout belongs with other changes (see `GoodplaceTaskService.CompleteTaskAsync`).
+  payout belongs with other changes (see `GoodplaceTaskService.CompleteTaskAsync`). Take points away only with
+  `GoodplaceContext.TryRemovePointsAsync`, which checks the balance in the same statement so it never goes below 0.
 - **Task actions hold the user's lock** (`LockRegistry.ForUser(discordId)`): Discord delivers double clicks, and
   without the lock a finished task is paid twice. Collection log syncs hold `LockRegistry.CollectionSync`.
   The locks are in-process: only one instance of the bot may run.

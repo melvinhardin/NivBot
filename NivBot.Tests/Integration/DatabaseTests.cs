@@ -5,6 +5,7 @@ using NivBot.DataLayer.Models;
 using NivBot.ExternalServicesLayer.TempleAPI.Models;
 using NivBot.Features.GoodplaceTask;
 using NivBot.Features.LinkOsrsAccount;
+using NivBot.Features.Points;
 using NivBot.Features.RegisterGoodplaceUser;
 using NivBot.Features.SyncUserCollections;
 
@@ -138,6 +139,88 @@ public class DatabaseTests(PostgresFixture postgres)
 
         await using GoodplaceContext check = postgres.CreateContext();
         Assert.Equal(30, (await check.Wallets.SingleAsync(x => x.GoodplaceUserId == userId, Token)).GoodplacePoints);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Given_points_are_added_without_currency(bool withWallet)
+    {
+        postgres.SkipWithoutDocker();
+        var (discordId, _) = PostgresFixture.NewMember();
+        int userId = await CreateUserAsync(withWallet, discordId);
+        await using GoodplaceContext db = postgres.CreateContext();
+        var points = new PointsService(db);
+
+        Assert.Equal(50, await points.GivePointsAsync(discordId, 50, Token));
+        Assert.Equal(75, await points.GivePointsAsync(discordId, 25, Token));
+
+        Wallet wallet = await db.Wallets.AsNoTracking().SingleAsync(x => x.GoodplaceUserId == userId, Token);
+        Assert.Equal((75, 0), (wallet.GoodplacePoints, wallet.GoodplaceCurrency));
+    }
+
+    [Fact]
+    public async Task Points_for_someone_not_registered_are_refused()
+    {
+        postgres.SkipWithoutDocker();
+        var (discordId, _) = PostgresFixture.NewMember();
+        await using GoodplaceContext db = postgres.CreateContext();
+
+        Assert.Null(await new PointsService(db).GivePointsAsync(discordId, 50, Token));
+        Assert.False(await db.GoodplaceUsers.AnyAsync(x => x.DiscordUserId == discordId, Token));
+        Assert.False(await db.Wallets.AnyAsync(x => x.GoodplaceUser.DiscordUserId == discordId, Token));
+    }
+
+    [Fact]
+    public async Task Points_can_be_taken_down_to_zero_but_not_below()
+    {
+        postgres.SkipWithoutDocker();
+        var (discordId, _) = PostgresFixture.NewMember();
+        int userId = await CreateUserAsync(withWallet: true, discordId);
+        await using GoodplaceContext db = postgres.CreateContext();
+        await db.AddToWalletAsync(userId, points: 100, currency: 40, Token);
+        var points = new PointsService(db);
+
+        Assert.Equal(new RemovePointsResult(RemovePointsStatus.Removed, 70), await points.RemovePointsAsync(discordId, 30, Token));
+        Assert.Equal(new RemovePointsResult(RemovePointsStatus.NotEnoughPoints, 70), await points.RemovePointsAsync(discordId, 71, Token));
+        Assert.Equal(new RemovePointsResult(RemovePointsStatus.Removed, 0), await points.RemovePointsAsync(discordId, 70, Token));
+        Assert.Equal(new RemovePointsResult(RemovePointsStatus.NotEnoughPoints, 0), await points.RemovePointsAsync(discordId, 1, Token));
+
+        Assert.Equal(40, (await db.Wallets.AsNoTracking().SingleAsync(x => x.GoodplaceUserId == userId, Token)).GoodplaceCurrency);
+    }
+
+    [Fact]
+    public async Task Removals_at_the_same_time_never_go_below_zero()
+    {
+        postgres.SkipWithoutDocker();
+        var (discordId, _) = PostgresFixture.NewMember();
+        int userId = await CreateUserAsync(withWallet: true, discordId);
+        await using GoodplaceContext check = postgres.CreateContext();
+        await check.AddToWalletAsync(userId, points: 50, currency: 0, Token);
+
+        // 10 removals of 20 from a wallet of 50: only two fit
+        RemovePointsResult[] results = await Task.WhenAll(Enumerable.Range(0, 10).Select(async _ =>
+        {
+            await using GoodplaceContext db = postgres.CreateContext();
+            return await new PointsService(db).RemovePointsAsync(discordId, 20, Token);
+        }));
+
+        Assert.Equal(2, results.Count(x => x.Status == RemovePointsStatus.Removed));
+        Assert.Equal(10, (await check.Wallets.AsNoTracking().SingleAsync(x => x.GoodplaceUserId == userId, Token)).GoodplacePoints);
+    }
+
+    [Fact]
+    public async Task Points_cannot_be_taken_without_a_registration_or_wallet()
+    {
+        postgres.SkipWithoutDocker();
+        var (stranger, _) = PostgresFixture.NewMember();
+        var (noWallet, _) = PostgresFixture.NewMember();
+        await CreateUserAsync(withWallet: false, noWallet);
+        await using GoodplaceContext db = postgres.CreateContext();
+        var points = new PointsService(db);
+
+        Assert.Equal(new RemovePointsResult(RemovePointsStatus.NotRegistered, 0), await points.RemovePointsAsync(stranger, 5, Token));
+        Assert.Equal(new RemovePointsResult(RemovePointsStatus.NotEnoughPoints, 0), await points.RemovePointsAsync(noWallet, 5, Token));
     }
 
     // Like a Discord interaction: a fresh scope (and DbContext) per call

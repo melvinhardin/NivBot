@@ -31,16 +31,15 @@ public static class RoleDecisions
         return (give, take);
     }
 
-    // Whether to post that the member is close to the rule's role: past the close trigger, not there yet,
-    // not posted before, and no higher tier of the same badge already held or earned.
-    public static bool ShouldPostCloseTo(
+    // Whether the member is close to the rule's role, for their private /updateroles reply: past the close trigger,
+    // not there yet, and no higher tier of the same badge already held or earned. Nothing is ever posted publicly.
+    public static bool IsCloseTo(
         DiscordRole rule,
         IReadOnlyList<DiscordRole> rules,
         MemberStats stats,
-        IReadOnlySet<ulong> memberRoles,
-        IReadOnlySet<long> alreadyNoticed)
+        IReadOnlySet<ulong> memberRoles)
     {
-        if (rule.CloseTrigger is not long trigger || alreadyNoticed.Contains(rule.DiscordRoleId)) { return false; }
+        if (rule.CloseTrigger is not long trigger) { return false; }
         if (memberRoles.Contains((ulong)rule.DiscordRoleId)) { return false; }
 
         long value = stats.Value(rule);

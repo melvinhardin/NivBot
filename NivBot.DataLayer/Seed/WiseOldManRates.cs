@@ -3,7 +3,8 @@ using NivBot.DataLayer.Models;
 
 namespace NivBot.DataLayer.Seed
 {
-    // Generated from Wise Old Man's source (github.com/wise-old-man/wise-old-man, October 2026):
+    // Generated from Wise Old Man's source (github.com/wise-old-man/wise-old-man, October 2026; The Fractured Archive
+    // added December 2026):
     // efficiency configs for main accounts, boss names and metric keys. TempleOSRS keys from templeosrs.com/js/skill_data.js.
     // Skill rates: for methods that train two skills at once, the XP/h of this skill is taken from the method
     // description, because WOM's own rate for those methods is an efficiency figure covering both skills.
@@ -214,6 +215,7 @@ namespace NivBot.DataLayer.Seed
             new Boss { OsrsName = "Spindel", KillsPerHour = 55.0, MinimumKc = 5, IsRaid = false, WomMetric = "spindel", TempleMetric = "spindel" },
             new Boss { OsrsName = "Tempoross", KillsPerHour = 0.0, MinimumKc = 5, IsRaid = false, WomMetric = "tempoross", TempleMetric = "tempoross" },
             new Boss { OsrsName = "The Corrupted Gauntlet", KillsPerHour = 7.2, MinimumKc = 5, IsRaid = false, WomMetric = "the_corrupted_gauntlet", TempleMetric = "gauntlethard" },
+            new Boss { OsrsName = "The Fractured Archive", KillsPerHour = 3.5, MinimumKc = 5, IsRaid = true, WomMetric = "the_fractured_archive", TempleMetric = "tfa" },
             new Boss { OsrsName = "The Gauntlet", KillsPerHour = 10.0, MinimumKc = 5, IsRaid = false, WomMetric = "the_gauntlet", TempleMetric = "gauntlet" },
             new Boss { OsrsName = "The Hueycoatl", KillsPerHour = 20.0, MinimumKc = 5, IsRaid = false, WomMetric = "the_hueycoatl", TempleMetric = "hueycoatl" },
             new Boss { OsrsName = "The Leviathan", KillsPerHour = 31.0, MinimumKc = 5, IsRaid = false, WomMetric = "the_leviathan", TempleMetric = "leviathan" },

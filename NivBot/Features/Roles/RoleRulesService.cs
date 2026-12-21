@@ -37,8 +37,6 @@ namespace NivBot.Features.Roles
             if (existing != null)
             {
                 db.DiscordRoles.Remove(existing);
-                // A changed rule starts over with its close-to posts
-                await db.RoleProgressNotices.Where(x => x.DiscordRoleId == input.RoleId).ExecuteDeleteAsync();
                 await db.SaveChangesAsync();
             }
 
@@ -59,6 +57,7 @@ namespace NivBot.Features.Roles
             db.DiscordRoles
                 .AsNoTracking()
                 .Include(x => x.Activity)
+                .Include(x => x.ExtraActivities)
                 .Include(x => x.Item)
                 .Where(x => x.GuildId == guildId)
                 .OrderBy(x => x.Metric)
@@ -154,6 +153,10 @@ namespace NivBot.Features.Roles
             return new RoleImportResult(saved, problems);
         }
 
+        // "Dagannoth Prime + Dagannoth Rex" -> both names. No boss name contains a "+".
+        public static List<string> SplitActivities(string? activities) =>
+            (activities ?? "").Split('+', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
+
         private async Task<(DiscordRole? Rule, string? Error)> BuildAsync(long guildId, RoleRuleInput input)
         {
             string name = input.Name.Trim();
@@ -185,14 +188,21 @@ namespace NivBot.Features.Roles
             {
                 case RoleMetric.ActivityScore:
                 {
-                    string search = (input.Activity ?? "").Trim().ToLower();
-                    if (search.Length == 0) { return (null, "this metric needs a boss / activity"); }
-                    int? activityId = await db.Activities
-                        .Where(x => x.OsrsName.ToLower() == search)
-                        .Select(x => (int?)x.Id)
-                        .FirstOrDefaultAsync();
-                    if (activityId == null) { return (null, $"activity '{input.Activity}' not found (run /syncactivities first)"); }
-                    rule.ActivityId = activityId;
+                    // One boss, or several joined with "+" for one badge over their added-up KC
+                    List<string> names = SplitActivities(input.Activity);
+                    if (names.Count == 0) { return (null, "this metric needs a boss / activity"); }
+                    if (names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Count) { return (null, "a boss is listed twice"); }
+
+                    var activities = new List<Activity>();
+                    foreach (string activityName in names)
+                    {
+                        string search = activityName.ToLower();
+                        Activity? activity = await db.Activities.FirstOrDefaultAsync(x => x.OsrsName.ToLower() == search);
+                        if (activity == null) { return (null, $"activity '{activityName}' not found (run /syncactivities first)"); }
+                        activities.Add(activity);
+                    }
+                    rule.ActivityId = activities[0].Id;
+                    foreach (Activity extra in activities.Skip(1)) { rule.ExtraActivities.Add(extra); }
                     break;
                 }
                 case RoleMetric.SkillLevel:

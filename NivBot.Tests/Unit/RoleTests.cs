@@ -1,6 +1,7 @@
 using NivBot.DataLayer.Enums;
 using NivBot.DataLayer.Models;
 using NivBot.Features.Roles;
+using NivBot.Features.SyncActivities;
 using NivBot.Features.Shared;
 
 namespace NivBot.Tests.Unit;
@@ -37,6 +38,32 @@ public class MemberStatsTests
         Assert.Equal(100, stats.Value(Rule(RoleMetric.ActivityScore, 0, activityId: Vorkath)));
         Assert.Equal(107, stats.Value(Rule(RoleMetric.TotalBossKc, 0)));
         Assert.Equal(7, stats.Value(Rule(RoleMetric.RaidsCompleted, 0)));
+    }
+
+    [Fact]
+    public void A_badge_over_several_bosses_adds_their_kill_counts()
+    {
+        const int Prime = 20, Rex = 21, Supreme = 22;
+        var stats = new MemberStats(
+            [Account(1000, kc: new() { [Prime] = 100, [Rex] = 50 }), Account(1000, kc: new() { [Supreme] = 25, [Rex] = 5, [Vorkath] = 999 })],
+            Bosses,
+            []);
+        DiscordRole dks = Rule(RoleMetric.ActivityScore, 0, activityId: Prime);
+        dks.Activity = new Activity { Id = Prime, OsrsId = 1, OsrsName = "Dagannoth Prime" };
+        dks.ExtraActivities = [new Activity { Id = Rex, OsrsId = 2, OsrsName = "Dagannoth Rex" }, new Activity { Id = Supreme, OsrsId = 3, OsrsName = "Dagannoth Supreme" }];
+
+        Assert.Equal(180, stats.Value(dks));
+        Assert.Equal("Dagannoth Prime + Dagannoth Rex + Dagannoth Supreme", MemberStats.Describe(dks));
+    }
+
+    [Theory]
+    [InlineData("Vorkath", new[] { "Vorkath" })]
+    [InlineData(" Dagannoth Prime +Dagannoth Rex+ Dagannoth Supreme ", new[] { "Dagannoth Prime", "Dagannoth Rex", "Dagannoth Supreme" })]
+    [InlineData("Chambers of Xeric + + Chambers of Xeric: Challenge Mode", new[] { "Chambers of Xeric", "Chambers of Xeric: Challenge Mode" })]
+    [InlineData(" ", new string[0])]
+    public void Several_bosses_are_split_on_plus(string input, string[] expected)
+    {
+        Assert.Equal(expected, RoleRulesService.SplitActivities(input));
     }
 
     [Fact]
@@ -100,27 +127,49 @@ public class RoleDecisionsTests
     }
 
     [Fact]
-    public void Close_notice_between_trigger_and_threshold()
+    public void Close_between_trigger_and_threshold()
     {
         DiscordRole rule = Role(1, 1000, closeTrigger: 900);
-        Assert.True(RoleDecisions.ShouldPostCloseTo(rule, [rule], TotalLevel(950), new HashSet<ulong>(), new HashSet<long>()));
-        Assert.False(RoleDecisions.ShouldPostCloseTo(rule, [rule], TotalLevel(850), new HashSet<ulong>(), new HashSet<long>()));
-        Assert.False(RoleDecisions.ShouldPostCloseTo(rule, [rule], TotalLevel(1000), new HashSet<ulong>(), new HashSet<long>()));
+        Assert.True(RoleDecisions.IsCloseTo(rule, [rule], TotalLevel(950), new HashSet<ulong>()));
+        Assert.False(RoleDecisions.IsCloseTo(rule, [rule], TotalLevel(850), new HashSet<ulong>()));
+        Assert.False(RoleDecisions.IsCloseTo(rule, [rule], TotalLevel(1000), new HashSet<ulong>()));
     }
 
     [Fact]
-    public void Close_notice_only_once_and_not_when_the_role_is_held()
+    public void Not_close_without_a_trigger_or_when_the_role_is_held()
     {
+        Assert.False(RoleDecisions.IsCloseTo(Role(1, 1000), [Role(1, 1000)], TotalLevel(999), new HashSet<ulong>()));
+
         DiscordRole rule = Role(1, 1000, closeTrigger: 900);
-        Assert.False(RoleDecisions.ShouldPostCloseTo(rule, [rule], TotalLevel(950), new HashSet<ulong>(), new HashSet<long> { 1 }));
-        Assert.False(RoleDecisions.ShouldPostCloseTo(rule, [rule], TotalLevel(950), new HashSet<ulong> { 1 }, new HashSet<long>()));
+        Assert.False(RoleDecisions.IsCloseTo(rule, [rule], TotalLevel(950), new HashSet<ulong> { 1 }));
     }
 
     [Fact]
-    public void No_close_notice_when_a_higher_tier_is_held()
+    public void Not_close_when_a_higher_tier_is_held()
     {
         DiscordRole lower = Role(1, 1000, "total", closeTrigger: 900);
         DiscordRole higher = Role(2, 2000, "total");
-        Assert.False(RoleDecisions.ShouldPostCloseTo(lower, [lower, higher], TotalLevel(950), new HashSet<ulong> { 2 }, new HashSet<long>()));
+        Assert.False(RoleDecisions.IsCloseTo(lower, [lower, higher], TotalLevel(950), new HashSet<ulong> { 2 }));
+    }
+}
+
+public class SyncActivitiesTests
+{
+    [Fact]
+    public void New_activities_without_a_boss_row_are_reported()
+    {
+        List<string> notBosses = SyncActivitiesService.NotBosses(
+            ["The Fractured Archive", "Grid Points", "vorkath", "A New Minigame"],
+            ["Vorkath", "The Fractured Archive"]);
+
+        Assert.Equal(["A New Minigame", "Grid Points"], notBosses);
+    }
+
+    [Fact]
+    public void The_fractured_archive_is_a_raid()
+    {
+        DataLayer.Models.Boss tfa = Assert.Single(DataLayer.Seed.WiseOldManRates.Bosses, x => x.OsrsName == "The Fractured Archive");
+        Assert.True(tfa.IsRaid);
+        Assert.Equal(3.5, tfa.KillsPerHour);
     }
 }

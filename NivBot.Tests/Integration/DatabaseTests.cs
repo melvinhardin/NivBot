@@ -6,6 +6,8 @@ using NivBot.ExternalServicesLayer.TempleAPI.Models;
 using NivBot.Features.GoodplaceTask;
 using NivBot.Features.LinkOsrsAccount;
 using NivBot.Features.Points;
+using NivBot.Features.Roles;
+using NivBot.DataLayer.Enums;
 using NivBot.Features.RegisterGoodplaceUser;
 using NivBot.Features.SyncUserCollections;
 
@@ -221,6 +223,43 @@ public class DatabaseTests(PostgresFixture postgres)
 
         Assert.Equal(new RemovePointsResult(RemovePointsStatus.NotRegistered, 0), await points.RemovePointsAsync(stranger, 5, Token));
         Assert.Equal(new RemovePointsResult(RemovePointsStatus.NotEnoughPoints, 0), await points.RemovePointsAsync(noWallet, 5, Token));
+    }
+
+    [Fact]
+    public async Task A_badge_can_add_up_several_bosses()
+    {
+        postgres.SkipWithoutDocker();
+        long guildId = PostgresFixture.NewMember().DiscordId;
+        long roleId = PostgresFixture.NewMember().DiscordId;
+        string prefix = $"t{Guid.NewGuid():N}"[..10];
+        await using (GoodplaceContext setup = postgres.CreateContext())
+        {
+            int osrsId = Random.Shared.Next(1_000_000, int.MaxValue - 3);
+            setup.Activities.AddRange(
+                new Activity { OsrsId = osrsId, OsrsName = $"{prefix} Prime" },
+                new Activity { OsrsId = osrsId + 1, OsrsName = $"{prefix} Rex" },
+                new Activity { OsrsId = osrsId + 2, OsrsName = $"{prefix} Supreme" });
+            await setup.SaveChangesAsync(Token);
+        }
+
+        await using GoodplaceContext db = postgres.CreateContext();
+        var rules = new RoleRulesService(db);
+        Assert.Null(await rules.SaveAsync(guildId, new RoleRuleInput(roleId, "DK's", RoleMetric.ActivityScore, 100,
+            Activity: $"{prefix} Prime + {prefix} Rex + {prefix} Supreme")));
+
+        DiscordRole saved = Assert.Single(await rules.ListAsync(guildId));
+        Assert.Equal($"{prefix} Prime + {prefix} Rex + {prefix} Supreme", MemberStats.Describe(saved));
+
+        // Saving again replaces the rule and its extra bosses
+        Assert.Null(await rules.SaveAsync(guildId, new RoleRuleInput(roleId, "DK's", RoleMetric.ActivityScore, 100,
+            Activity: $"{prefix} Rex + {prefix} Supreme")));
+        saved = Assert.Single(await rules.ListAsync(guildId));
+        Assert.Equal($"{prefix} Rex + {prefix} Supreme", MemberStats.Describe(saved));
+
+        Assert.Contains("listed twice", await rules.SaveAsync(guildId, new RoleRuleInput(roleId, "DK's", RoleMetric.ActivityScore, 100,
+            Activity: $"{prefix} Rex + {prefix} rex")));
+        Assert.Contains("not found", await rules.SaveAsync(guildId, new RoleRuleInput(roleId, "DK's", RoleMetric.ActivityScore, 100,
+            Activity: $"{prefix} Rex + Nobody")));
     }
 
     // Like a Discord interaction: a fresh scope (and DbContext) per call

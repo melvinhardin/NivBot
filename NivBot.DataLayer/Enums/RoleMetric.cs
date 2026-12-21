@@ -5,7 +5,8 @@ namespace NivBot.DataLayer.Enums
     // level-like metrics use the member's best single account.
     public enum RoleMetric
     {
-        // KC / score of one activity (DiscordRole.ActivityId), e.g. Vorkath KC or Clue Scrolls (all). Added up.
+        // KC / score of one activity (DiscordRole.ActivityId), e.g. Vorkath KC or Clue Scrolls (all), plus the KC of
+        // DiscordRole.ExtraActivities when the badge covers several (Dagannoth Prime + Rex + Supreme). Added up.
         ActivityScore = 0,
         // Total level of the best account.
         TotalLevel = 1,

@@ -16,6 +16,10 @@ namespace NivBot.DataLayer.Models
         // Target of the metric, depending on Metric: ActivityScore -> ActivityId, SkillLevel -> Skill, CollectionLogItem -> ItemId.
         public int? ActivityId { get; set; }
         public Activity? Activity { get; set; }
+
+        // ActivityScore only: more activities whose KC is added to Activity's, for one badge over several bosses
+        // (e.g. Dagannoth Prime + Rex + Supreme, or a raid and its hard mode). Empty for a single boss.
+        public ICollection<Activity> ExtraActivities { get; set; } = new List<Activity>();
         public Skills? Skill { get; set; }
         public int? ItemId { get; set; }
         public Item? Item { get; set; }

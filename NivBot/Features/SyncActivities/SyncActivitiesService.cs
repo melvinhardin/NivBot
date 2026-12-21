@@ -25,9 +25,9 @@ public class SyncActivitiesService(
         catch (Exception ex) when (ExternalFailure.IsExpected(ex))
         {
             logger.LogWarning(ex, "Hiscores lookup for the reference player {Player} failed", osrsOptions.ReferencePlayer);
-            return SyncActivitiesResult.FailureOsrsApiConnection;
+            return new SyncActivitiesResult(SyncActivitiesStatus.FailureOsrsApiConnection);
         }
-        if (player == null) { return SyncActivitiesResult.FailureReferencePlayerNotFound; }
+        if (player == null) { return new SyncActivitiesResult(SyncActivitiesStatus.FailureReferencePlayerNotFound); }
 
         List<Activity> activities = await db.Activities.ToListAsync();
 
@@ -41,7 +41,7 @@ public class SyncActivitiesService(
         if (removedOrRenamed.Count > 0)
         {
             logger.LogWarning("Activities no longer on the hiscores: {Activities}", string.Join(", ", removedOrRenamed));
-            return SyncActivitiesResult.FailureNameChange;
+            return new SyncActivitiesResult(SyncActivitiesStatus.FailureNameChange);
         }
 
         // The hiscores ids are positions and shift when Jagex inserts an activity, keep them current
@@ -63,7 +63,7 @@ public class SyncActivitiesService(
             .ToList();
         db.Activities.AddRange(added);
 
-        if (added.Count == 0 && !changed) { return SyncActivitiesResult.SuccessNoChanges; }
+        if (added.Count == 0 && !changed) { return new SyncActivitiesResult(SyncActivitiesStatus.SuccessNoChanges); }
 
         try
         {
@@ -72,8 +72,28 @@ public class SyncActivitiesService(
         catch (DbUpdateException ex)
         {
             logger.LogError(ex, "Saving the synced activities failed");
-            return SyncActivitiesResult.FailureDbSave;
+            return new SyncActivitiesResult(SyncActivitiesStatus.FailureDbSave);
         }
-        return added.Count > 0 ? SyncActivitiesResult.Success : SyncActivitiesResult.SuccessNoChanges;
+        if (added.Count == 0) { return new SyncActivitiesResult(SyncActivitiesStatus.SuccessNoChanges); }
+
+        // On the very first sync everything is new, clues and minigames included: only warn about later additions
+        List<string> notBosses = [];
+        if (activities.Count > 0)
+        {
+            List<string> bossNames = await db.Bosses.Select(x => x.OsrsName).ToListAsync();
+            notBosses = NotBosses(added.Select(x => x.OsrsName), bossNames);
+            if (notBosses.Count > 0)
+            {
+                logger.LogWarning("New hiscores activities that are not in the Bosses table: {Activities}", string.Join(", ", notBosses));
+            }
+        }
+        return new SyncActivitiesResult(SyncActivitiesStatus.Success, notBosses);
+    }
+
+    // The added activities without a Bosses row, matched by name like everywhere else (case insensitive).
+    public static List<string> NotBosses(IEnumerable<string> added, IEnumerable<string> bossNames)
+    {
+        var bosses = new HashSet<string>(bossNames, StringComparer.OrdinalIgnoreCase);
+        return added.Where(x => !bosses.Contains(x)).Order(StringComparer.OrdinalIgnoreCase).ToList();
     }
 }

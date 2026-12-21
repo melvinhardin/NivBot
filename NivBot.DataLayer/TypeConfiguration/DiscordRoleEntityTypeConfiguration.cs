@@ -23,6 +23,12 @@ namespace NivBot.DataLayer.TypeConfiguration
                 .HasForeignKey(x => x.ActivityId)
                 .OnDelete(DeleteBehavior.Cascade);
 
+            // Join table; both sides cascade, so deleting a rule or an activity removes its rows
+            builder
+                .HasMany(x => x.ExtraActivities)
+                .WithMany()
+                .UsingEntity(join => join.ToTable("DiscordRoleExtraActivities"));
+
             builder
                 .HasOne(x => x.Item)
                 .WithMany()

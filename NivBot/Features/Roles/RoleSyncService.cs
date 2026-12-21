@@ -11,11 +11,12 @@ using System.Net;
 
 namespace NivBot.Features.Roles;
 
-// What a sync changed for one member.
-public sealed record RoleSyncSummary(List<string> Added, List<string> Removed, List<string> Errors);
+// What a sync changed for one member. CloseTo: badges the member is close to, e.g. "Vorkath Expert: 1,520 / 1,700 Vorkath".
+public sealed record RoleSyncSummary(List<string> Added, List<string> Removed, List<string> Errors, List<string> CloseTo);
 
 // Gives members the roles they qualify for (see DiscordRole). Never removes a role, except the lower tiers
 // of a tier group once a higher tier is given. Roles without a rule are never touched.
+// Nothing is posted publicly: new and close-to badges only show in the member's own /updateroles reply.
 public class RoleSyncService(
     GoodplaceContext db,
     OsrsAccountStatsService statsService,
@@ -92,7 +93,7 @@ public class RoleSyncService(
 
     private async Task<RoleSyncSummary> SyncMemberAsync(int userId, long discordId, Snapshot snapshot, CancellationToken cancellationToken)
     {
-        var summary = new RoleSyncSummary([], [], []);
+        var summary = new RoleSyncSummary([], [], [], []);
 
         // Fresh stats from the hiscores. When they are down, the last known stats are used.
         var (refresh, accounts) = await statsService.RefreshUserAccountsAsync(userId, snapshot.ActivityIds, cancellationToken);
@@ -105,11 +106,6 @@ public class RoleSyncService(
         if (snapshot.Rules.Count == 0) { return summary; }
 
         MemberStats stats = await BuildStatsAsync(accounts, snapshot, cancellationToken);
-        HashSet<long> noticed = (await db.RoleProgressNotices
-            .Where(x => x.GoodplaceUserId == userId)
-            .Select(x => x.DiscordRoleId)
-            .ToListAsync(cancellationToken))
-            .ToHashSet();
 
         foreach (IGrouping<long, DiscordRole> guildRules in snapshot.Rules.GroupBy(x => x.GuildId))
         {
@@ -161,54 +157,13 @@ public class RoleSyncService(
                 }
             }
 
-            await PostCloseToNoticesAsync(userId, discordId, rules, stats, memberRoles, noticed, cancellationToken);
+            // Shown only in the member's own /updateroles reply
+            summary.CloseTo.AddRange(rules
+                .Where(rule => RoleDecisions.IsCloseTo(rule, rules, stats, memberRoles))
+                .Select(rule => $"{rule.Name}: {DiscordText.Number(stats.Value(rule))} / {DiscordText.Number(rule.Threshold)} {MemberStats.Describe(rule)}"));
         }
 
-        await db.SaveChangesAsync(cancellationToken);
         return summary;
-    }
-
-    // Posts once per member and role when the member passes the role's close trigger.
-    private async Task PostCloseToNoticesAsync(
-        int userId,
-        long discordId,
-        List<DiscordRole> rules,
-        MemberStats stats,
-        HashSet<ulong> memberRoles,
-        HashSet<long> noticed,
-        CancellationToken cancellationToken)
-    {
-        if (options.AnnouncementChannelId == 0) { return; }
-
-        foreach (DiscordRole rule in rules)
-        {
-            if (!RoleDecisions.ShouldPostCloseTo(rule, rules, stats, memberRoles, noticed)) { continue; }
-
-            string emoji = string.IsNullOrWhiteSpace(rule.Emoji) ? "" : rule.Emoji.Trim() + " ";
-            string content = $"{emoji}<@{discordId}> is close to **{rule.Name}**: "
-                + $"{DiscordText.Number(stats.Value(rule))} / {DiscordText.Number(rule.Threshold)} {MemberStats.Describe(rule)}";
-            try
-            {
-                await rest.SendMessageAsync(options.AnnouncementChannelId, new MessageProperties
-                {
-                    Content = content,
-                    AllowedMentions = AllowedMentionsProperties.None
-                }, cancellationToken: cancellationToken);
-            }
-            catch (Exception ex) when ((ex is RestException or HttpRequestException or TaskCanceledException) && !cancellationToken.IsCancellationRequested)
-            {
-                logger.LogWarning(ex, "Posting the close-to notice in channel {Channel} failed", options.AnnouncementChannelId);
-                return;
-            }
-
-            db.RoleProgressNotices.Add(new RoleProgressNotice
-            {
-                GoodplaceUserId = userId,
-                DiscordRoleId = rule.DiscordRoleId,
-                NotifiedAt = DateTime.UtcNow
-            });
-            noticed.Add(rule.DiscordRoleId);
-        }
     }
 
     private async Task<Snapshot> LoadSnapshotAsync(CancellationToken cancellationToken)
@@ -216,6 +171,7 @@ public class RoleSyncService(
         List<DiscordRole> rules = await db.DiscordRoles
             .AsNoTracking()
             .Include(x => x.Activity)
+            .Include(x => x.ExtraActivities)
             .Include(x => x.Item)
             .ToListAsync(cancellationToken);
 

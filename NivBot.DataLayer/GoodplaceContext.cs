@@ -26,7 +26,6 @@ public class GoodplaceContext(DbContextOptions<GoodplaceContext> options) : DbCo
     public DbSet<DiscordRole> DiscordRoles => Set<DiscordRole>();
     public DbSet<SkillRate> SkillRates => Set<SkillRate>();
     public DbSet<Boss> Bosses => Set<Boss>();
-    public DbSet<RoleProgressNotice> RoleProgressNotices => Set<RoleProgressNotice>();
 
     // Adds points and currency to the user's wallet in one statement, creating the wallet when it doesn't exist.
     // Atomic in PostgreSQL, so concurrent payouts never overwrite each other. Runs in the current transaction

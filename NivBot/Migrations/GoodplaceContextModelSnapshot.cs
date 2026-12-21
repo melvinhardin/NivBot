@@ -17,10 +17,25 @@ namespace NivBot.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.10")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+            modelBuilder.Entity("ActivityDiscordRole", b =>
+                {
+                    b.Property<long>("DiscordRoleId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("ExtraActivitiesId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("DiscordRoleId", "ExtraActivitiesId");
+
+                    b.HasIndex("ExtraActivitiesId");
+
+                    b.ToTable("DiscordRoleExtraActivities", (string)null);
+                });
 
             modelBuilder.Entity("NivBot.DataLayer.Models.Activity", b =>
                 {
@@ -603,6 +618,15 @@ namespace NivBot.Migrations
                         },
                         new
                         {
+                            OsrsName = "The Fractured Archive",
+                            IsRaid = true,
+                            KillsPerHour = 3.5,
+                            MinimumKc = 5,
+                            TempleMetric = "tfa",
+                            WomMetric = "the_fractured_archive"
+                        },
+                        new
+                        {
                             OsrsName = "The Gauntlet",
                             IsRaid = false,
                             KillsPerHour = 10.0,
@@ -1032,24 +1056,6 @@ namespace NivBot.Migrations
                         });
                 });
 
-            modelBuilder.Entity("NivBot.DataLayer.Models.RoleProgressNotice", b =>
-                {
-                    b.Property<int>("GoodplaceUserId")
-                        .HasColumnType("integer");
-
-                    b.Property<long>("DiscordRoleId")
-                        .HasColumnType("bigint");
-
-                    b.Property<DateTime>("NotifiedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.HasKey("GoodplaceUserId", "DiscordRoleId");
-
-                    b.HasIndex("DiscordRoleId");
-
-                    b.ToTable("RoleProgressNotices");
-                });
-
             modelBuilder.Entity("NivBot.DataLayer.Models.RunescapeAccount", b =>
                 {
                     b.Property<int>("Id")
@@ -1071,8 +1077,9 @@ namespace NivBot.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<bool>("syncedColLog")
-                        .HasColumnType("boolean");
+                    b.Property<bool>("SyncedCollectionLog")
+                        .HasColumnType("boolean")
+                        .HasColumnName("syncedColLog");
 
                     b.HasKey("Id");
 
@@ -2368,6 +2375,21 @@ namespace NivBot.Migrations
                     b.ToTable("Wallets");
                 });
 
+            modelBuilder.Entity("ActivityDiscordRole", b =>
+                {
+                    b.HasOne("NivBot.DataLayer.Models.DiscordRole", null)
+                        .WithMany()
+                        .HasForeignKey("DiscordRoleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("NivBot.DataLayer.Models.Activity", null)
+                        .WithMany()
+                        .HasForeignKey("ExtraActivitiesId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("NivBot.DataLayer.Models.ActivityCompetition", b =>
                 {
                     b.HasOne("NivBot.DataLayer.Models.Activity", "Activity")
@@ -2507,25 +2529,6 @@ namespace NivBot.Migrations
                     b.Navigation("GoodplaceUser");
                 });
 
-            modelBuilder.Entity("NivBot.DataLayer.Models.RoleProgressNotice", b =>
-                {
-                    b.HasOne("NivBot.DataLayer.Models.DiscordRole", "DiscordRole")
-                        .WithMany()
-                        .HasForeignKey("DiscordRoleId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("NivBot.DataLayer.Models.GoodplaceUser", "GoodplaceUser")
-                        .WithMany()
-                        .HasForeignKey("GoodplaceUserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("DiscordRole");
-
-                    b.Navigation("GoodplaceUser");
-                });
-
             modelBuilder.Entity("NivBot.DataLayer.Models.RunescapeAccount", b =>
                 {
                     b.HasOne("NivBot.DataLayer.Models.GoodplaceUser", "GoodplaceUser")
@@ -2612,18 +2615,15 @@ namespace NivBot.Migrations
                 {
                     b.Navigation("ActivityBlocks");
 
-                    b.Navigation("GoodplaceActivityTask")
-                        .IsRequired();
+                    b.Navigation("GoodplaceActivityTask");
 
-                    b.Navigation("GoodplaceSkillTask")
-                        .IsRequired();
+                    b.Navigation("GoodplaceSkillTask");
 
                     b.Navigation("RunescapeAccounts");
 
                     b.Navigation("SkillBlocks");
 
-                    b.Navigation("Wallet")
-                        .IsRequired();
+                    b.Navigation("Wallet");
                 });
 
             modelBuilder.Entity("NivBot.DataLayer.Models.RunescapeAccount", b =>

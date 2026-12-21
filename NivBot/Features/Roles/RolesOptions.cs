@@ -12,9 +12,6 @@ public sealed class RolesOptions : IValidatedOptions
     // Osrs:MinimumRequestInterval (see HiscoresThrottle), this is on top of that.
     public TimeSpan DelayBetweenMembers { get; set; } = TimeSpan.FromSeconds(1);
 
-    // Channel for the "close to a role" posts (close_trigger). 0 = no posts.
-    public ulong AnnouncementChannelId { get; set; }
-
     public IEnumerable<string> Validate()
     {
         if (SyncInterval < TimeSpan.Zero) { yield return "SyncInterval can't be negative"; }

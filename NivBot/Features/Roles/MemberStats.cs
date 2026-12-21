@@ -48,7 +48,7 @@ namespace NivBot.Features.Roles
 
         public long Value(DiscordRole rule) => rule.Metric switch
         {
-            RoleMetric.ActivityScore => rule.ActivityId is int activityId ? activityScores.GetValueOrDefault(activityId) : 0,
+            RoleMetric.ActivityScore => ActivityScore(rule),
             RoleMetric.TotalLevel => totalLevel,
             RoleMetric.TotalXp => totalXp,
             RoleMetric.TotalBossKc => totalBossKc,
@@ -60,10 +60,25 @@ namespace NivBot.Features.Roles
             _ => 0
         };
 
+        // The rule's activity plus its extra activities (a badge over several bosses). Needs ExtraActivities loaded.
+        private long ActivityScore(DiscordRole rule)
+        {
+            if (rule.ActivityId is not int activityId) { return 0; }
+
+            long total = activityScores.GetValueOrDefault(activityId);
+            foreach (Activity extra in rule.ExtraActivities)
+            {
+                if (extra.Id != activityId) { total += activityScores.GetValueOrDefault(extra.Id); }
+            }
+            return total;
+        }
+
         // What the number in Value means, for posts and lists. Needs Activity / Item loaded on the rule.
         public static string Describe(DiscordRole rule) => rule.Metric switch
         {
-            RoleMetric.ActivityScore => rule.Activity?.OsrsName ?? "KC",
+            RoleMetric.ActivityScore => rule.Activity == null
+                ? "KC"
+                : string.Join(" + ", new[] { rule.Activity }.Concat(rule.ExtraActivities).Select(x => x.OsrsName)),
             RoleMetric.TotalLevel => "total level",
             RoleMetric.TotalXp => "total XP",
             RoleMetric.TotalBossKc => "total boss KC",

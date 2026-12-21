@@ -60,7 +60,7 @@ public class CsvTests
     public void Parse_reads_the_repository_role_files()
     {
         string root = FindRepositoryRoot();
-        foreach (string file in new[] { "roles-import.csv", "roles-badges-template.csv" })
+        foreach (string file in new[] { "roles-import.csv", "roles-badges.csv" })
         {
             var rows = Csv.Parse(File.ReadAllText(Path.Combine(root, file)));
             Assert.Equal("role_id", rows[0][0]);

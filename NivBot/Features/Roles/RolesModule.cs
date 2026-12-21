@@ -28,10 +28,10 @@ namespace NivBot.Features.Roles
             [SlashCommandParameter(Name = "role", Description = "The Discord role")] Role role,
             [SlashCommandParameter(Name = "metric", Description = "What is measured")] RoleMetric metric,
             [SlashCommandParameter(Name = "threshold", Description = "Value needed for the role: KC, level, XP or count", MinValue = 0)] long threshold,
-            [SlashCommandParameter(Name = "boss", Description = "Boss / activity, for ActivityScore", AutocompleteProviderType = typeof(ActivityAutocompleteProvider))] string? boss = null,
+            [SlashCommandParameter(Name = "boss", Description = "Boss / activity, for ActivityScore. Several added up: Dagannoth Prime + Dagannoth Rex", AutocompleteProviderType = typeof(ActivityAutocompleteProvider))] string? boss = null,
             [SlashCommandParameter(Name = "skill", Description = "Skill, for SkillLevel")] Skills? skill = null,
             [SlashCommandParameter(Name = "item", Description = "Collection log item, for CollectionLogItem", AutocompleteProviderType = typeof(ItemAutocompleteProvider))] string? item = null,
-            [SlashCommandParameter(Name = "close_trigger", Description = "Post once when a member passes this value", MinValue = 0)] long? closeTrigger = null,
+            [SlashCommandParameter(Name = "close_trigger", Description = "From this value, members see they are close in their own /updateroles", MinValue = 0)] long? closeTrigger = null,
             [SlashCommandParameter(Name = "tier_group", Description = "Roles in the same tier group are tiers: members keep only the highest", MaxLength = 50)] string? tierGroup = null,
             [SlashCommandParameter(Name = "emoji", Description = "Emoji for posts, e.g. <:CollectorBadge:926004335014457456>", MaxLength = 100)] string? emoji = null,
             [SlashCommandParameter(Name = "name", Description = "Name in lists and posts, defaults to the role's name", MaxLength = 100)] string? name = null)
@@ -216,6 +216,11 @@ namespace NivBot.Features.Roles
                     if (summary.Added.Count > 0) { text.Append("New roles: ").Append(string.Join(", ", summary.Added)).Append('\n'); }
                     if (summary.Removed.Count > 0) { text.Append("Replaced lower tiers: ").Append(string.Join(", ", summary.Removed)).Append('\n'); }
                     if (text.Length == 0) { text.Append("Your roles are up to date.\n"); }
+                    if (summary.CloseTo.Count > 0)
+                    {
+                        text.Append("Close to:\n");
+                        foreach (string close in summary.CloseTo) { text.Append("- ").Append(close).Append('\n'); }
+                    }
                     if (summary.Errors.Count > 0) { text.Append("Some roles couldn't be changed, tell an admin: ").Append(string.Join("; ", summary.Errors)); }
                     reply = text.ToString().TrimEnd();
                 }

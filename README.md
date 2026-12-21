@@ -43,7 +43,6 @@ TEMPLE_GROUP_ID=...
 TEMPLE_GROUP_KEY=...
 WOM_GROUP_ID=...
 WOM_GROUP_VERIFICATION_CODE=...
-ROLES_ANNOUNCEMENT_CHANNEL_ID=...
 LEADERBOARD_CHANNEL_ID=...
 # Optional
 POSTGRES_VERSION=18
@@ -101,7 +100,7 @@ as above. If your database was created by the old `postgres:latest` image, check
 | `/taskblocks` | everyone | Remove blocked tasks |
 | `/synccollection` | everyone | Update your collection log from TempleOSRS (points for new items) |
 | `/points`, `/leaderboard` | everyone | Your points / the top 10 |
-| `/updateroles` | everyone | Check your achievements and update your roles right away |
+| `/updateroles` | everyone | Check your achievements, update your roles right away and see which badges you are close to (only you see it) |
 | `/syncactivities`, `/syncitems`, `/syncgroupitems` | admins | Sync activities, collection log items, group collection logs |
 | `/givepoints` | admins | Give a registered member points (no currency), 1 to 10,000 at a time |
 | `/removepoints` | admins | Take points (no currency) from a member, never below 0 |
@@ -129,6 +128,17 @@ Goals are sized to `Tasks:MinHours`–`Tasks:MaxHours` using the rates in the `S
 seeded from [Wise Old Man](https://github.com/wise-old-man/wise-old-man)'s efficiency rates and scaled by
 `Tasks:SkillRateMultiplier` / `Tasks:BossRateMultiplier`. Tune rates in pgAdmin; a skill or boss without a rate is never assigned.
 Bosses nobody should get (e.g. Mimic, Hespori) go in the `GlobalActivityBlockLists` table.
+
+### When Jagex adds a boss
+
+1. Run `/syncactivities`. It adds the new hiscores entry and lists the ones that aren't bosses for the bot yet.
+2. For a new boss, add a row to `WiseOldManRates.Bosses` in `NivBot.DataLayer/Seed` (kills per hour and metric key
+   from Wise Old Man's `main.ehb.ts` and `metric.enum.ts`, the Temple key from templeosrs.com/js/skill_data.js;
+   `IsRaid = true` for a raid) and run `dotnet ef migrations add <BossName> --project NivBot`. After the deploy it
+   counts for boss tasks, total boss KC and (for raids) raids completed.
+3. Optionally add a badge for it to `roles-import.csv` and import that again.
+
+Don't add the row by hand in pgAdmin: the migration would then fail on the existing row.
 Completing a boss task pays `Tasks:PointsPerTask` plus the boss's own points (`/setbosspoints`).
 
 ## Roles
@@ -137,7 +147,7 @@ Each role rule is a metric, a threshold and a Discord role:
 
 | Metric | Measures | Over linked accounts |
 |---|---|---|
-| `ActivityScore` | KC / score of one boss or activity (e.g. Vorkath, Clue Scrolls (all)) | added up |
+| `ActivityScore` | KC / score of one boss or activity (e.g. Vorkath, Clue Scrolls (all)), or of several added up: `Dagannoth Prime + Dagannoth Rex + Dagannoth Supreme` | added up |
 | `TotalBossKc` | KC of all bosses in the `Bosses` table | added up |
 | `RaidsCompleted` | CoX, ToB and ToA (all modes) | added up |
 | `CollectionLogItem` | an item in the TempleOSRS collection log (e.g. Fire cape) | added up |
@@ -147,12 +157,23 @@ Each role rule is a metric, a threshold and a Discord role:
 
 - Roles with the same **tier group** are tiers of one badge: a member keeps only the highest tier, lower tiers are removed.
   Otherwise the bot never removes roles, and never touches roles without a rule (manual badges like CA tiers or the quest cape).
-- With a **close trigger**, the bot posts once in `Roles:AnnouncementChannelId` when a member passes it.
+- Nothing about roles is posted publicly. The sync adds badges silently; a member sees their new badges, and the
+  badges they are close to (past the rule's **close trigger**), only in their own private `/updateroles` reply.
 - Every `Roles:SyncInterval` the bot syncs the Temple group collection logs (if `Temple:GroupId` is set) and checks every member.
 
-`roles-import.csv` holds the boss Expert roles from the old bot; import it with `/roles import`. Role ids that don't exist
-in the server are rejected, so check the report. `roles-badges-template.csv` holds the badges: create the roles in Discord,
-fill in their ids (Developer Mode → right click the role → Copy Role ID) and import it too.
+Two files hold the roles of the clan's Discord server (the role ids only exist there); import both with `/roles import`:
+
+- `roles-import.csv`: the boss Expert badges. Each takes about 50 hours of kills at the boss's rate in the `Bosses`
+  table (Wise Old Man's kills per hour), with the close trigger at 90%. Badges over several bosses (DK's, CoX, ToB, ToA,
+  Gauntlet, Nightmare) add up the KC of all of them and count the hours at the first boss's rate. Hespori, Mimic,
+  Wintertodt, Tempoross and Zalcano keep the old bot's numbers: the first two can't be fought at will and the others
+  have no kills per hour.
+- `roles-badges.csv`: total level, total XP, total boss KC, raids, clues, 99s, 200m, max cape, fire and infernal cape.
+  The 100k Total Boss KC row has no role id yet: fill it in (Developer Mode → right click the role → Copy Role ID).
+
+Importing again replaces the rules of the roles in the file. Role ids that don't exist in the server are rejected,
+so check the report; on a test server every row is rejected. Badges without a hiscores source (combat achievements,
+quest cape, pet hunter) are given by hand.
 
 ## Competitions
 

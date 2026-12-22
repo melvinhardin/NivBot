@@ -96,6 +96,8 @@ as above. If your database was created by the old `postgres:latest` image, check
 |---|---|---|
 | `/register` | everyone | Register with the bot |
 | `/addcharacter` | everyone | Link an OSRS account (can link several) |
+| `/removecharacter` | everyone | Unlink one of your own OSRS accounts |
+| `/removemembercharacter` | admins | Unlink an OSRS account from a member |
 | `/skilltask`, `/bosstask` | everyone | Show the current task, get a new one when it's done. Buttons to skip (cooldown) or block (capped) |
 | `/taskblocks` | everyone | Remove blocked tasks |
 | `/synccollection` | everyone | Update your collection log from TempleOSRS (points for new items) |
@@ -158,6 +160,11 @@ Bosses nobody should get (e.g. Mimic, Hespori) go in the `GlobalActivityBlockLis
 3. Optionally add a badge for it to `roles-import.csv` and import that again.
 
 Don't add the row by hand in pgAdmin: the migration would then fail on the existing row.
+Removing a character (`/removecharacter`, `/removemembercharacter`) deletes its stats, collection log and found items.
+Running tasks keep the progress made so far; a skill task that none of the remaining characters can finish (all at 200m XP)
+is replaced. Points and roles stay with the member. A removed character can be linked again, by anyone, and starts with a
+first collection log sync that pays nothing.
+
 Completing a boss task pays `Tasks:PointsPerTask` plus the boss's own points (`/setbosspoints`).
 
 ## Roles

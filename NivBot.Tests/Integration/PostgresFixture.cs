@@ -73,6 +73,7 @@ public sealed class PostgresFixture : IAsyncLifetime
         services.AddScoped<OsrsAccountStatsService>();
         services.AddScoped<GoodplaceTaskService>();
         services.AddScoped<LinkOsrsAccountService>();
+        services.AddScoped<UnlinkOsrsAccountService>();
         services.AddScoped<RegisterGoodplaceUserService>();
         services.AddScoped<SyncOsrsAccountCollectionService>();
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });

@@ -67,6 +67,7 @@ public static class ServiceRegistration
 
         // Feature services
         services.AddScoped<LinkOsrsAccountService>();
+        services.AddScoped<UnlinkOsrsAccountService>();
         services.AddScoped<RegisterGoodplaceUserService>();
         services.AddScoped<SyncActivitiesService>();
         services.AddScoped<SyncCollectionListService>();

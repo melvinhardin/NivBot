@@ -42,8 +42,18 @@ public sealed class FakeTemple : ITempleService
     public Task<List<ParsedItem>?> GetPlayerCollectionAsync(string osrsName) =>
         Task.FromResult(Collections.TryGetValue(osrsName, out List<ParsedItem>? items) ? items : null);
 
-    public Task<List<ParsedMember>> GetGroupCollectionsAsync(int groupId) =>
-        Task.FromResult(Collections.Select(x => new ParsedMember { OsrsName = x.Key, Items = x.Value }).ToList());
+    // Thrown by the group lookup when set
+    public Exception? GroupError { get; set; }
+
+    public int GroupRequests { get; private set; }
+
+    public Task<List<ParsedMember>> GetGroupCollectionsAsync(int groupId)
+    {
+        GroupRequests++;
+        return GroupError != null
+            ? Task.FromException<List<ParsedMember>>(GroupError)
+            : Task.FromResult(Collections.Select(x => new ParsedMember { OsrsName = x.Key, Items = x.Value }).ToList());
+    }
 
     public Task<Dictionary<int, string>?> GetItemListAsync() => Task.FromResult<Dictionary<int, string>?>(ItemList);
     public Task<(string Id, string Key)> CreateCompetitionAsync(string name, string metric, DateTime startUtc, DateTime endUtc, int groupId, string groupKey) => throw new NotSupportedException();

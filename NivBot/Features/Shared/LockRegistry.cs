@@ -11,6 +11,9 @@ public sealed class LockRegistry
     // is stored, so they never overlap with each other.
     public const string CollectionSync = "collection-sync";
 
+    // Refreshing the messages in the leaderboard channel. May take CollectionSync while held, never the other way around.
+    public const string Leaderboard = "leaderboard";
+
     private readonly ConcurrentDictionary<string, SemaphoreSlim> locks = new();
 
     public static string ForUser(long discordId) => $"user:{discordId}";

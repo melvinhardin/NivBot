@@ -75,6 +75,8 @@ public static class ServiceRegistration
         services.AddSingleton<TaskGoalCalculator>();
         services.AddScoped<PointsService>();
         services.AddScoped<LeaderboardPostService>();
+        services.AddSingleton<LeaderboardItemsCooldown>();
+        services.AddScoped<LeaderboardRefreshService>();
         services.AddScoped<ItemPointsService>();
         services.AddScoped<RoleRulesService>();
         services.AddScoped<RoleSyncService>();

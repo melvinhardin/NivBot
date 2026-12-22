@@ -58,8 +58,12 @@ public sealed class PostgresFixture : IAsyncLifetime
         return new GoodplaceContext(options.Options);
     }
 
-    // The bot's services on this database, with fake external APIs.
-    public ServiceProvider CreateServices(IOsrsHighscoreService hiscores, ITempleService? temple = null, TaskOptions? taskOptions = null)
+    // The bot's services on this database, with fake external APIs. configure adds what only some tests need.
+    public ServiceProvider CreateServices(
+        IOsrsHighscoreService hiscores,
+        ITempleService? temple = null,
+        TaskOptions? taskOptions = null,
+        Action<IServiceCollection>? configure = null)
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -75,6 +79,7 @@ public sealed class PostgresFixture : IAsyncLifetime
         services.AddScoped<LinkOsrsAccountService>();
         services.AddScoped<RegisterGoodplaceUserService>();
         services.AddScoped<SyncOsrsAccountCollectionService>();
+        configure?.Invoke(services);
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
     }
 

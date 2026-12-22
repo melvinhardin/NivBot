@@ -58,7 +58,8 @@ public sealed class LeaderboardPostService(PointsService points, RestClient rest
         int seen = 0;
         await foreach (RestMessage message in rest.GetMessagesAsync(options.ChannelId).WithCancellation(cancellationToken))
         {
-            if (message.Author.Id == botId)
+            // Answers to commands are skipped: a /leaderboard answer in this channel starts with the same title
+            if (message.Author.Id == botId && message.InteractionMetadata == null)
             {
                 if (leaderboard == null && LeaderboardText.IsLeaderboardPost(message.Content)) { leaderboard = message.Id; }
                 else if (items == null && LatestItemsText.IsLatestItemsPost(message.Content)) { items = message.Id; }

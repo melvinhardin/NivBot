@@ -41,13 +41,12 @@ public sealed class LeaderboardBackgroundService(
         try
         {
             using IServiceScope scope = scopeFactory.CreateScope();
-            await scope.ServiceProvider.GetRequiredService<LeaderboardPostService>().RefreshAsync(stoppingToken);
-            logger.LogInformation("Leaderboard refreshed in channel {Channel}", options.ChannelId);
+            await scope.ServiceProvider.GetRequiredService<LeaderboardRefreshService>().RefreshAsync(stoppingToken);
         }
         catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
         {
-            // A wrong channel id or missing permissions: the next day tries again
-            logger.LogError(ex, "Refreshing the leaderboard in channel {Channel} failed", options.ChannelId);
+            // The next day tries again
+            logger.LogError(ex, "The daily leaderboard refresh failed");
         }
     }
 }

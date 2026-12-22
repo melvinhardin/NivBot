@@ -202,6 +202,44 @@ public class GoodplaceTaskService(
         }
     }
 
+    // The other way around: when an account is removed, its XP / kill count leaves the sum. Moves the baseline and
+    // the goal of the user's tasks down by what it had, so the progress made so far stays exactly the same (also what
+    // was gained on the removed account). The baseline can go below 0 then, only the differences matter.
+    // A skill task that none of the remaining accounts can finish (all at 200m XP) is replaced by a new one, NewTask
+    // describes it. Without remaining accounts the tasks wait for the next linked account.
+    // Does not save and does not lock: UnlinkOsrsAccountService holds the user's lock and saves.
+    public async Task<(bool Replaced, string? NewTask)> ShiftTasksForRemovedAccountAsync(long discordId, RunescapeAccount removed, List<RunescapeAccount> remaining)
+    {
+        GoodplaceUser? user = await LoadUserAsync(discordId);
+
+        if (user?.GoodplaceActivityTask is GoodplaceActivityTask bossTask)
+        {
+            int kc = SummedKc([removed], bossTask.ActivityId);
+            bossTask.CurrentCumulativeAmount -= kc;
+            bossTask.GoalAmount -= kc;
+        }
+
+        if (user?.GoodplaceSkillTask is not GoodplaceSkillTask skillTask) { return (false, null); }
+
+        long xp = SummedXp([removed], skillTask.Skill);
+        skillTask.SummedCurrentXp -= xp;
+        skillTask.GoalXp -= xp;
+
+        if (remaining.Count == 0 || ReferenceXp(remaining, skillTask.Skill) != null) { return (false, null); }
+
+        // A finished task still pays out at the next check
+        TaskProgress? current = await GetProgressAsync(user, remaining, TaskType.Skill);
+        if (current is { IsComplete: true }) { return (false, null); }
+
+        TaskProgress? next = await AssignTaskAsync(user, remaining, TaskType.Skill, exclude: (int)skillTask.Skill, allowRepeat: false);
+        if (next == null)
+        {
+            RemoveTask(user, TaskType.Skill);
+            return (true, null);
+        }
+        return (true, $"{DiscordText.Number(next.Required)} XP in {next.Name}");
+    }
+
     // Awards points for a finished task and assigns the next one, in one transaction.
     private async Task<GoodplaceTaskResult> CompleteTaskAsync(GoodplaceUser user, List<RunescapeAccount> accounts, TaskType type, TaskProgress current)
     {

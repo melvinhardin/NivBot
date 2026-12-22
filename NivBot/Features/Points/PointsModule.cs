@@ -134,32 +134,6 @@ namespace NivBot.Features.Points
         }
 
         // Admin only, see SyncActivitiesModule
-        [SlashCommand("setitempoints", "Set the points a collection log item gives",
-            DefaultGuildPermissions = Permissions.Administrator,
-            Contexts = new[] { InteractionContextType.Guild })]
-        public async Task SetItemPointsAsync(
-            [SlashCommandParameter(Name = "item", Description = "The collection log item", AutocompleteProviderType = typeof(ItemAutocompleteProvider))] string item,
-            [SlashCommandParameter(Name = "points", Description = "Points (and currency) per item obtained", MinValue = 0, MaxValue = PointsService.MaxPoints)] int points)
-        {
-            await RespondAsync(InteractionCallback.DeferredMessage(MessageFlags.Ephemeral));
-
-            string reply;
-            try
-            {
-                string? name = await pointsService.SetItemPointsAsync(item, points);
-                reply = name == null
-                    ? "Item not found. Pick one from the list (run /syncitems first if the list is empty)."
-                    : $"**{name}** now gives {points} points.";
-            }
-            catch (Exception ex)
-            {
-                logger.LogError(ex, "/setitempoints failed");
-                reply = "Something went wrong, try again later.";
-            }
-            await ModifyResponseAsync(message => message.Content = reply);
-        }
-
-        // Admin only, see SyncActivitiesModule
         [SlashCommand("setbosspoints", "Set the bonus points for completing a boss task of a boss",
             DefaultGuildPermissions = Permissions.Administrator,
             Contexts = new[] { InteractionContextType.Guild })]

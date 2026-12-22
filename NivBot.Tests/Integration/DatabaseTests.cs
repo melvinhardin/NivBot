@@ -1,14 +1,17 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using NivBot.DataLayer;
 using NivBot.DataLayer.Models;
 using NivBot.ExternalServicesLayer.TempleAPI.Models;
 using NivBot.Features.GoodplaceTask;
+using NivBot.Features.Items;
 using NivBot.Features.LinkOsrsAccount;
 using NivBot.Features.Points;
 using NivBot.Features.Roles;
 using NivBot.DataLayer.Enums;
 using NivBot.Features.RegisterGoodplaceUser;
+using NivBot.Features.SyncCollectionList;
 using NivBot.Features.SyncUserCollections;
 
 namespace NivBot.Tests.Integration;
@@ -141,6 +144,11 @@ public class DatabaseTests(PostgresFixture postgres)
 
         await using GoodplaceContext check = postgres.CreateContext();
         Assert.Equal(30, (await check.Wallets.SingleAsync(x => x.GoodplaceUserId == userId, Token)).GoodplacePoints);
+
+        // The finds are remembered with their account, but not what the first sync recorded
+        List<LatestItem> found = (await new PointsService(check).GetLatestItemsAsync(10, Token)).Where(x => x.AccountName == name).ToList();
+        Assert.Equal([("Test item A", 2, 20, discordId), ("Test item B", 1, 10, discordId)],
+            found.OrderBy(x => x.ItemName).Select(x => (x.ItemName, x.Amount, x.Points, x.DiscordUserId)));
     }
 
     [Theory]
@@ -260,6 +268,133 @@ public class DatabaseTests(PostgresFixture postgres)
             Activity: $"{prefix} Rex + {prefix} rex")));
         Assert.Contains("not found", await rules.SaveAsync(guildId, new RoleRuleInput(roleId, "DK's", RoleMetric.ActivityScore, 100,
             Activity: $"{prefix} Rex + Nobody")));
+    }
+
+    [Theory]
+    [InlineData(false, false)] // /synccollection
+    [InlineData(true, false)]  // the Temple group sync
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task Items_the_bot_did_not_know_at_the_first_sync_are_not_paid_later(bool group, bool alreadyFlagged)
+    {
+        postgres.SkipWithoutDocker();
+        var temple = new FakeTemple();
+        await using ServiceProvider services = postgres.CreateServices(new FakeHiscores(), temple);
+        var (discordId, name) = PostgresFixture.NewMember();
+        int userId = await CreateUserAsync(withWallet: true, discordId, name);
+        int item = Random.Shared.Next(1_000_000, int.MaxValue - 1);
+
+        async Task<int> SyncAsync(int amount)
+        {
+            temple.Collections[name] = [new ParsedItem { OsrsId = item, Amount = amount }];
+            await RunAsync(services, async (SyncOsrsAccountCollectionService s) =>
+                group ? await s.SyncGroupCollectionsAsync(1, Token) : (await s.SyncUserCollectionsAsync(discordId, Token)).Status);
+            await using GoodplaceContext check = postgres.CreateContext();
+            return (await check.Wallets.SingleAsync(x => x.GoodplaceUserId == userId, Token)).GoodplacePoints;
+        }
+
+        // Flagged by an earlier version that didn't know the items either: nothing recorded, so still a first sync
+        await using (GoodplaceContext db = postgres.CreateContext())
+        {
+            await db.RunescapeAccounts.Where(x => x.RunescapeName == name)
+                .ExecuteUpdateAsync(x => x.SetProperty(a => a.SyncedCollectionLog, alreadyFlagged), Token);
+        }
+
+        // The account already has 5, but /syncitems hasn't added the item yet
+        Assert.Equal(0, await SyncAsync(5));
+        await using (GoodplaceContext db = postgres.CreateContext())
+        {
+            db.Items.Add(new Item { OsrsId = item, OsrsName = "Test item unknown", Points = 10 });
+            await db.SaveChangesAsync(Token);
+        }
+
+        // Now it is known: recorded, not paid. Only what comes after that pays.
+        Assert.Equal(0, await SyncAsync(5));
+        Assert.Equal(10, await SyncAsync(6));
+    }
+
+    [Fact]
+    public async Task Item_points_can_be_changed_listed_and_imported()
+    {
+        postgres.SkipWithoutDocker();
+        string prefix = $"t{Guid.NewGuid():N}"[..10];
+        int id = Random.Shared.Next(1_000_000, int.MaxValue - 3);
+        await using (GoodplaceContext setup = postgres.CreateContext())
+        {
+            setup.Items.AddRange(
+                new Item { OsrsId = id, OsrsName = $"{prefix} Pet" },
+                new Item { OsrsId = id + 1, OsrsName = $"{prefix} Jar" },
+                new Item { OsrsId = id + 2, OsrsName = $"{prefix} Junk" });
+            await setup.SaveChangesAsync(Token);
+        }
+        await using GoodplaceContext db = postgres.CreateContext();
+        var items = new ItemPointsService(db);
+
+        // By name (any case) and by OSRS id
+        Assert.Equal(new ItemEditResult($"{prefix} Pet", 0, 90), await items.EditAsync($"{prefix} PET", 90, Token));
+        Assert.Equal(new ItemEditResult($"{prefix} Junk", 0, 5), await items.EditAsync((id + 2).ToString(), 5, Token));
+        Assert.Null(await items.EditAsync($"{prefix} nothing", 5, Token));
+        Assert.Equal([new(id, $"{prefix} Pet", 90), new(id + 2, $"{prefix} Junk", 5)], await items.ListAsync(prefix.ToUpperInvariant(), Token));
+
+        // 0 points stops the item from paying but keeps it in the database
+        Assert.Equal(new ItemEditResult($"{prefix} Junk", 5, 0), await items.EditAsync($"{prefix} junk", 0, Token));
+        Assert.True(await db.Items.AnyAsync(x => x.OsrsId == id + 2, Token));
+
+        ItemImportResult result = await items.ImportAsync($"""
+            osrs_id,name,points
+            {id},Pet,100
+            {id + 1},Jar,75
+            {id + 1},Jar again,80
+            {id + 2},Too many,1001
+            999999,Unknown,10
+            abc,No id,10
+            """, Token);
+
+        Assert.Equal(2, result.Saved);
+        Assert.Equal(["line 4", "line 5", "line 6", "line 7"], result.Problems.Select(x => x[..6]));
+        List<ScoredItem> listed = await items.ListAsync(prefix, Token);
+        Assert.Equal([new(id, $"{prefix} Pet", 100), new(id + 1, $"{prefix} Jar", 75)], listed);
+
+        // A downloaded list can be imported again
+        Assert.Equal(2, (await items.ImportAsync(ItemPointsService.ToCsv(listed), Token)).Saved);
+    }
+
+    [Fact]
+    public async Task Synced_items_start_with_10_points_and_existing_ones_keep_theirs()
+    {
+        postgres.SkipWithoutDocker();
+        string prefix = $"t{Guid.NewGuid():N}"[..10];
+        int id = Random.Shared.Next(1_000_000, int.MaxValue - 3);
+        await using GoodplaceContext db = postgres.CreateContext();
+        db.Items.AddRange(
+            new Item { OsrsId = id, OsrsName = $"{prefix} old name", Points = 100 },
+            new Item { OsrsId = id + 1, OsrsName = $"{prefix} worthless", Points = 0 });
+        await db.SaveChangesAsync(Token);
+        var temple = new FakeTemple { ItemList = { [id] = $"{prefix} pet", [id + 1] = $"{prefix} worthless", [id + 2] = $"{prefix} new" } };
+
+        SyncCollectionListResult result = await new SyncCollectionListService(db, temple, NullLogger<SyncCollectionListService>.Instance).SyncItemListAsync();
+
+        Assert.Equal(new SyncCollectionListResult(SyncCollectionListStatus.Success, Added: 1, Renamed: 1, AddedPoints: 10), result);
+        Assert.Equal([100, 0, 10], await db.Items.AsNoTracking().Where(x => x.OsrsName.StartsWith(prefix)).OrderBy(x => x.OsrsId).Select(x => x.Points).ToListAsync(Token));
+    }
+
+    [Fact]
+    public async Task The_first_item_sync_starts_items_at_0_points()
+    {
+        postgres.SkipWithoutDocker();
+        await using GoodplaceContext db = postgres.CreateContext();
+        // Rolled back at the end, the other tests keep their items
+        await using var transaction = await db.Database.BeginTransactionAsync(Token);
+        await db.Items.ExecuteDeleteAsync(Token);
+        var temple = new FakeTemple { ItemList = { [1] = "Vorki", [2] = "Mole skin" } };
+
+        var sync = new SyncCollectionListService(db, temple, NullLogger<SyncCollectionListService>.Instance);
+        Assert.Equal(new SyncCollectionListResult(SyncCollectionListStatus.Success, Added: 2), await sync.SyncItemListAsync());
+
+        // Released later
+        temple.ItemList[3] = "New pet";
+        await sync.SyncItemListAsync();
+        Assert.Equal([0, 0, 10], await db.Items.AsNoTracking().OrderBy(x => x.OsrsId).Select(x => x.Points).ToListAsync(Token));
     }
 
     // Like a Discord interaction: a fresh scope (and DbContext) per call

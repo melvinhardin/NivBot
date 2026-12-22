@@ -37,13 +37,15 @@ public sealed class FakeTemple : ITempleService
 {
     public ConcurrentDictionary<string, List<ParsedItem>> Collections { get; } = new();
 
+    public Dictionary<int, string> ItemList { get; } = [];
+
     public Task<List<ParsedItem>?> GetPlayerCollectionAsync(string osrsName) =>
         Task.FromResult(Collections.TryGetValue(osrsName, out List<ParsedItem>? items) ? items : null);
 
     public Task<List<ParsedMember>> GetGroupCollectionsAsync(int groupId) =>
         Task.FromResult(Collections.Select(x => new ParsedMember { OsrsName = x.Key, Items = x.Value }).ToList());
 
-    public Task<Dictionary<int, string>?> GetItemListAsync() => throw new NotSupportedException();
+    public Task<Dictionary<int, string>?> GetItemListAsync() => Task.FromResult<Dictionary<int, string>?>(ItemList);
     public Task<(string Id, string Key)> CreateCompetitionAsync(string name, string metric, DateTime startUtc, DateTime endUtc, int groupId, string groupKey) => throw new NotSupportedException();
     public Task<List<CompetitionStanding>> GetCompetitionStandingsAsync(string competitionId) => throw new NotSupportedException();
     public Task DeleteCompetitionAsync(string competitionId, string key) => throw new NotSupportedException();

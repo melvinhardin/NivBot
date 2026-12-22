@@ -104,7 +104,8 @@ as above. If your database was created by the old `postgres:latest` image, check
 | `/syncactivities`, `/syncitems`, `/syncgroupitems` | admins | Sync activities, collection log items, group collection logs |
 | `/givepoints` | admins | Give a registered member points (no currency), 1 to 10,000 at a time |
 | `/removepoints` | admins | Take points (no currency) from a member, never below 0 |
-| `/setitempoints`, `/setbosspoints` | admins | Points per collection log item / bonus points for a boss task of that boss |
+| `/items edit`, `list`, `import` | admins | Change and show the points collection log items give |
+| `/setbosspoints` | admins | Bonus points for a boss task of that boss |
 | `/roles add`, `remove`, `list`, `import`, `sync` | admins | Manage the roles the bot hands out |
 | `/competition create`, `list`, `delete` | admins | Skill / boss competitions on Wise Old Man or TempleOSRS |
 
@@ -116,6 +117,24 @@ updates it every day at `Leaderboard:RefreshTime` (UTC, default midnight). The b
 instead of posting a new one, so give the leaderboard a channel of its own; read-only for members works well.
 The bot needs View Channel, Read Message History and Send Messages there. If the message is deleted, the next
 refresh posts a new one.
+
+A second message under it shows the last 10 items that gave points, with the account and member that found them. It is
+updated together with the leaderboard. The time shown is when the bot saw the item on TempleOSRS, not when it dropped.
+
+## Item points
+
+New collection log items pay points and the same amount of currency. Finds come from TempleOSRS: `/synccollection` for
+your own accounts, and every `Roles:SyncInterval` for the whole Temple group when `Temple:GroupId` is set. The first
+sync of an account only records what it already has and pays nothing. It only counts once the bot knows every item in
+the log, so run `/syncitems` before members sync, and again when Jagex releases new items.
+
+Manage the items with `/items`, like `/roles`. `items-import.csv` holds the clan's baseline: run `/syncitems`, then
+upload it with `/items import`. Pets give 100 points, jars 75, the four megarares (Twisted bow, Tumeken's shadow, Scythe of
+vitur, Obligator) 50 and the other listed items 10. Items that aren't in the file keep their points.
+
+Items are never deleted: `/items edit` with 0 points stops one from paying. The first `/syncitems` adds the whole
+collection log at 0 points, so the baseline decides what pays. Items that later syncs add (new releases) start with 10
+points. A sync never changes the points of items that are already there. The list of pets is TempleOSRS's `all_pets` category.
 
 ## Tasks
 

@@ -7,4 +7,5 @@ public enum SyncCollectionListStatus
     Success
 }
 
-public sealed record SyncCollectionListResult(SyncCollectionListStatus Status, int Added = 0, int Renamed = 0);
+// AddedPoints: what the added items give until an admin changes it.
+public sealed record SyncCollectionListResult(SyncCollectionListStatus Status, int Added = 0, int Renamed = 0, int AddedPoints = 0);

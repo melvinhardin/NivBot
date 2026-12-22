@@ -7,7 +7,7 @@ public class RunescapeAccount
     // Normalized (see OsrsNames.Normalize in the bot): lower case, single spaces.
     public required string RunescapeName { get; set; }
 
-    // False until the first collection log sync. The first sync only records what the account already has.
+    // False until the first collection log sync is finished. That sync only records what the account already has.
     // Stored in the column "syncedColLog" (see RunescapeAccountEntityTypeConfiguration).
     public bool SyncedCollectionLog { get; set; }
 

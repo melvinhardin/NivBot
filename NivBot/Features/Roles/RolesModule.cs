@@ -95,7 +95,7 @@ namespace NivBot.Features.Roles
             }
 
             // Discord messages are limited to 2000 characters, send the list in parts
-            List<string> parts = Split(lines, 1900);
+            List<string> parts = DiscordText.Split(lines);
             await ReplyAsync(parts[0]);
             foreach (string part in parts.Skip(1))
             {
@@ -173,24 +173,6 @@ namespace NivBot.Features.Roles
             if (rule.CloseTrigger is long close) { text.Append(CultureInfo.InvariantCulture, $", close at {close:N0}"); }
             if (!string.IsNullOrWhiteSpace(rule.TierGroup)) { text.Append(", tier group ").Append(rule.TierGroup); }
             return text.ToString();
-        }
-
-        private static List<string> Split(List<string> lines, int maxLength)
-        {
-            var parts = new List<string>();
-            var current = new StringBuilder();
-            foreach (string line in lines)
-            {
-                if (current.Length > 0 && current.Length + line.Length + 1 > maxLength)
-                {
-                    parts.Add(current.ToString());
-                    current.Clear();
-                }
-                if (current.Length > 0) { current.Append('\n'); }
-                current.Append(line.Length > maxLength ? line[..maxLength] : line);
-            }
-            if (current.Length > 0 || parts.Count == 0) { parts.Add(current.ToString()); }
-            return parts;
         }
     }
 

@@ -153,6 +153,8 @@ and when the hiscores answer "too many requests" the bot stops asking for 15 min
 Goals are sized to `Tasks:MinHours`–`Tasks:MaxHours` using the rates in the `SkillRates` and `Bosses` tables,
 seeded from [Wise Old Man](https://github.com/wise-old-man/wise-old-man)'s efficiency rates and scaled by
 `Tasks:SkillRateMultiplier` / `Tasks:BossRateMultiplier`. Tune rates in pgAdmin; a skill or boss without a rate is never assigned.
+A skill task that rolls more than `Tasks:MaxSkillXp` (300,000) XP uses the same roll on that maximum instead, which gives
+180,000 to 300,000 XP.
 Bosses nobody should get (e.g. Mimic, Hespori) go in the `GlobalActivityBlockLists` table.
 
 ### When Jagex adds a boss

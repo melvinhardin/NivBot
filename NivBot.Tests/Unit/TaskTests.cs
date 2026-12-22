@@ -1,5 +1,6 @@
 using NivBot.DataLayer.Enums;
 using NivBot.DataLayer.Models;
+using NivBot.DataLayer.Seed;
 using NivBot.Features.GoodplaceTask;
 
 namespace NivBot.Tests.Unit;
@@ -53,6 +54,37 @@ public class TaskGoalCalculatorTests
     {
         Assert.Equal(0, Calculator().XpToGain([], 0, 2));
         Assert.Equal(0, Calculator().XpToGain([Rate(0, 0)], 0, 2));
+    }
+
+    [Theory]
+    [InlineData(120_000, 2.5, 300_000)]   // exactly the maximum: kept
+    [InlineData(100_000, 1.5, 150_000)]   // below: kept
+    [InlineData(130_000, 2.5, 300_000)]   // above: the roll on 300k, so 300k for the longest one
+    [InlineData(1_000_000, 2.0, 240_000)]
+    [InlineData(1_000_000, 1.5, 180_000)] // and 180k for the shortest one
+    public void A_skill_roll_above_the_maximum_is_rolled_on_the_maximum(int xpPerHour, double hours, long expected) =>
+        Assert.Equal(expected, Calculator().XpToGain([Rate(0, xpPerHour)], currentXp: 0, hours));
+
+    [Fact]
+    public void A_skill_roll_has_no_maximum_when_it_is_0()
+    {
+        var calculator = new TaskGoalCalculator(new TaskOptions { SkillRateMultiplier = 1, MaxSkillXp = 0 });
+        Assert.Equal(2_000_000, calculator.XpToGain([Rate(0, 1_000_000)], currentXp: 0, hours: 2));
+    }
+
+    // Every skill with its real rates, at every level
+    [Fact]
+    public void No_skill_task_is_above_the_maximum()
+    {
+        var options = new TaskOptions();
+        var calculator = new TaskGoalCalculator(options);
+        foreach (IGrouping<Skills, SkillRate> skill in WiseOldManRates.SkillRates.GroupBy(x => x.Skill))
+        {
+            for (long xp = 0; xp < 200_000_000; xp += 250_000)
+            {
+                Assert.InRange(calculator.XpToGain(skill, xp, calculator.RollHours()), 1, options.MaxSkillXp);
+            }
+        }
     }
 
     [Fact]

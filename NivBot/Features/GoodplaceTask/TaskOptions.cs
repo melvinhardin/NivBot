@@ -14,6 +14,10 @@ public sealed class TaskOptions : IValidatedOptions
     public double SkillRateMultiplier { get; set; } = 0.5;
     public double BossRateMultiplier { get; set; } = 0.5;
 
+    // A skill task that rolls more XP than this is rolled again as MaxSkillXp x (rolled hours / MaxHours),
+    // 180k-300k with the default hours. 0 = no maximum.
+    public int MaxSkillXp { get; set; } = 300_000;
+
     public int PointsPerTask { get; set; } = 5;
     public int CurrencyPerTask { get; set; } = 5;
 
@@ -41,6 +45,7 @@ public sealed class TaskOptions : IValidatedOptions
         if (MinHours <= 0 || MaxHours <= 0) { yield return "MinHours and MaxHours must be above 0"; }
         if (MinHours > MaxHours) { yield return "MinHours can't be above MaxHours"; }
         if (SkillRateMultiplier <= 0 || BossRateMultiplier <= 0) { yield return "SkillRateMultiplier and BossRateMultiplier must be above 0"; }
+        if (MaxSkillXp < 0) { yield return "MaxSkillXp can't be negative"; }
         if (PointsPerTask < 0 || CurrencyPerTask < 0) { yield return "PointsPerTask and CurrencyPerTask can't be negative"; }
         if (SkipCooldown < TimeSpan.Zero) { yield return "SkipCooldown can't be negative"; }
         if (MaxSkillBlocks < 0 || MaxBossBlocks < 0) { yield return "MaxSkillBlocks and MaxBossBlocks can't be negative"; }

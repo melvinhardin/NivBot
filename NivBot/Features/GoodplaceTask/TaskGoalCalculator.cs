@@ -18,6 +18,8 @@ namespace NivBot.Features.GoodplaceTask
         // XP gained by training for `hours` starting at currentXp. Walks through the XP/h brackets of the skill,
         // so a task that crosses into a faster method gets the faster rate for the rest of the time.
         // Returns 0 when the skill has no usable rates or is already at 200m.
+        // Fast skills (Construction, Cooking...) would get huge goals: above TaskOptions.MaxSkillXp the same roll is
+        // used on that maximum instead, so these tasks still differ in size.
         public long XpToGain(IEnumerable<SkillRate> skillRates, long currentXp, double hours)
         {
             List<SkillRate> brackets = skillRates
@@ -56,8 +58,14 @@ namespace NivBot.Features.GoodplaceTask
                 }
             }
 
+            double gain = Math.Min(xp, MaxXp) - start;
+            if (options.MaxSkillXp > 0 && gain > options.MaxSkillXp)
+            {
+                gain = options.MaxSkillXp * Math.Min(hours / options.MaxHours, 1);
+            }
+
             // Round up to a whole 100 XP so goals read nicely, without going past 200m.
-            long gained = (long)(Math.Ceiling((Math.Min(xp, MaxXp) - start) / 100.0) * 100);
+            long gained = (long)(Math.Ceiling(gain / 100.0) * 100);
             return Math.Min(gained, MaxXp - (long)start);
         }
 

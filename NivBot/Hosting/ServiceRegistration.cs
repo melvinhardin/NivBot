@@ -13,6 +13,7 @@ using NivBot.ExternalServicesLayer.TempleAPI;
 using NivBot.ExternalServicesLayer.WiseOldManAPI;
 using NivBot.Features.Competitions;
 using NivBot.Features.GoodplaceTask;
+using NivBot.Features.Items;
 using NivBot.Features.LinkOsrsAccount;
 using NivBot.Features.Points;
 using NivBot.Features.RegisterGoodplaceUser;
@@ -74,6 +75,7 @@ public static class ServiceRegistration
         services.AddSingleton<TaskGoalCalculator>();
         services.AddScoped<PointsService>();
         services.AddScoped<LeaderboardPostService>();
+        services.AddScoped<ItemPointsService>();
         services.AddScoped<RoleRulesService>();
         services.AddScoped<RoleSyncService>();
         services.AddScoped<CompetitionService>();

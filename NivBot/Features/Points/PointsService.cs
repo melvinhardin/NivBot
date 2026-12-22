@@ -1,11 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using NivBot.DataLayer;
-using System.Globalization;
 
 namespace NivBot.Features.Points
 {
     public sealed record WalletView(int Points, int Currency, int Rank);
     public sealed record LeaderboardEntry(long DiscordUserId, int Points);
+    public sealed record LatestItem(string ItemName, int Amount, int Points, string AccountName, long DiscordUserId, DateTime FoundAt);
 
     public enum RemovePointsStatus
     {
@@ -19,7 +19,7 @@ namespace NivBot.Features.Points
 
     public class PointsService(GoodplaceContext db)
     {
-        // Item.Points and Activity.Points are limited to 0-1000 by check constraints.
+        // Activity.Points is limited to 0-1000 by a check constraint.
         public const int MaxPoints = 1000;
 
         // Most points one /givepoints can give, so a typo doesn't decide the leaderboard.
@@ -47,6 +47,20 @@ namespace NivBot.Features.Points
                 .OrderByDescending(x => x.GoodplacePoints)
                 .Take(count)
                 .Select(x => new LeaderboardEntry(x.GoodplaceUser.DiscordUserId, x.GoodplacePoints))
+                .ToListAsync(cancellationToken);
+
+        // The last items that gave points, latest first.
+        public Task<List<LatestItem>> GetLatestItemsAsync(int count, CancellationToken cancellationToken = default) =>
+            db.FoundItems
+                .OrderByDescending(x => x.Id)
+                .Take(count)
+                .Select(x => new LatestItem(
+                    x.Item.OsrsName,
+                    x.Amount,
+                    x.Points,
+                    x.RunescapeAccount.RunescapeName,
+                    x.RunescapeAccount.GoodplaceUser.DiscordUserId,
+                    x.FoundAt))
                 .ToListAsync(cancellationToken);
 
         // Adds points (no currency) to a member's wallet, for /givepoints.
@@ -84,19 +98,6 @@ namespace NivBot.Features.Points
                 .Select(x => x.GoodplacePoints)
                 .FirstOrDefaultAsync(cancellationToken);
             return new RemovePointsResult(removed ? RemovePointsStatus.Removed : RemovePointsStatus.NotEnoughPoints, total);
-        }
-
-        // item: the OSRS id from the autocomplete, or a name. Returns the item's name, null when not found.
-        public async Task<string?> SetItemPointsAsync(string item, int points)
-        {
-            DataLayer.Models.Item? found = int.TryParse(item, NumberStyles.Integer, CultureInfo.InvariantCulture, out int osrsId)
-                ? await db.Items.FirstOrDefaultAsync(x => x.OsrsId == osrsId)
-                : await db.Items.FirstOrDefaultAsync(x => x.OsrsName.ToLower() == item.Trim().ToLower());
-            if (found == null) { return null; }
-
-            found.Points = points;
-            await db.SaveChangesAsync();
-            return found.OsrsName;
         }
 
         // Activity.Points: bonus points and currency for completing a boss task of this boss.

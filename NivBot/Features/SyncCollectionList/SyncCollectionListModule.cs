@@ -25,7 +25,7 @@ public class SyncCollectionListModule(SyncCollectionListService syncItems, ILogg
                 SyncCollectionListStatus.FailureDbSave => "Failed saving to the database",
                 SyncCollectionListStatus.FailureTempleApiConnection => "Failed, could not connect to the TempleOSRS API",
                 SyncCollectionListStatus.Success when result.Added + result.Renamed == 0 => "Success, the item list was already up to date",
-                SyncCollectionListStatus.Success => $"Success: {result.Added} new items, {result.Renamed} renamed",
+                SyncCollectionListStatus.Success => $"Success: {result.Added} new items ({result.AddedPoints} points each, change with /items edit or /items import), {result.Renamed} renamed",
                 _ => "Something went wrong, try again later."
             };
         }

@@ -86,6 +86,10 @@ namespace NivBot.Features.SyncUserCollections
             {
                 text += "\nThe first sync of an account only records what it already has, new items give points from the next sync on.";
             }
+            if (result.UnfinishedFirstSyncs > 0)
+            {
+                text += "\nThe bot doesn't know all of your items yet, so the first sync isn't finished. Ask an admin to run /syncitems, then sync again.";
+            }
             return text;
         }
     }

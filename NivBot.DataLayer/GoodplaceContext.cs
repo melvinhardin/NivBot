@@ -11,6 +11,7 @@ public class GoodplaceContext(DbContextOptions<GoodplaceContext> options) : DbCo
     public DbSet<CollectionLog> CollectionLogs => Set<CollectionLog>();
     public DbSet<ActivityLog> ActivityLogs => Set<ActivityLog>();
     public DbSet<Item> Items => Set<Item>();
+    public DbSet<FoundItem> FoundItems => Set<FoundItem>();
     public DbSet<Activity> Activities => Set<Activity>();
     public DbSet<DiscordMessage> DiscordMessages => Set<DiscordMessage>();
     public DbSet<CompetitionProviderDetails> CompetitionProvidersDetails => Set<CompetitionProviderDetails>();

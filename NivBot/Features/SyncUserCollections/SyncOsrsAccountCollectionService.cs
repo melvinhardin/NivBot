@@ -9,13 +9,16 @@ using NivBot.Features.Shared;
 
 namespace NivBot.Features.SyncUserCollections;
 
-// Copies collection logs from TempleOSRS into CollectionLogs and awards Item.Points for new items.
+// Copies collection logs from TempleOSRS into CollectionLogs and awards Item.Points for new items. Items that gave
+// points are remembered in FoundItems, for the message under the leaderboard.
 // The first sync of an account only records what it already has, points are awarded from the second sync on.
+// It isn't finished until every item in the log is in the Items table: an item skipped then would be paid later.
 // Syncs award the difference with what is stored, so they never run at the same time (LockRegistry.CollectionSync).
 public class SyncOsrsAccountCollectionService(
     GoodplaceContext db,
     ITempleService templeApi,
     LockRegistry locks,
+    TimeProvider time,
     ILogger<SyncOsrsAccountCollectionService> logger)
 {
     // /synccollection: syncs every account the user linked, one Temple lookup per account.
@@ -37,7 +40,7 @@ public class SyncOsrsAccountCollectionService(
         Dictionary<int, (int Id, int Points)> itemIds = await GetItemIdsAsync(cancellationToken);
         Dictionary<(int, int), CollectionLog> existingLogs = await GetExistingLogsAsync(accounts.Select(x => x.Id).ToArray(), cancellationToken);
 
-        int synced = 0, notOnTemple = 0, points = 0, firstSyncs = 0;
+        int synced = 0, notOnTemple = 0, points = 0, firstSyncs = 0, unfinished = 0;
         foreach (RunescapeAccount account in accounts)
         {
             List<ParsedItem>? items;
@@ -51,15 +54,17 @@ public class SyncOsrsAccountCollectionService(
                 return new(SyncOsrsAccountCollectionResult.TempleUnavailable);
             }
 
-            if (items == null) { notOnTemple++; continue; }
+            // An empty log was never synced in game either, everything in it later would look new
+            if (items == null || items.Count == 0) { notOnTemple++; continue; }
 
-            if (!account.SyncedCollectionLog) { firstSyncs++; }
+            if (IsFirstSync(account, existingLogs)) { firstSyncs++; }
             points += ApplyItems(account, items, itemIds, existingLogs);
+            if (!account.SyncedCollectionLog) { unfinished++; }
             synced++;
         }
 
         await SaveAndPayAsync(new Dictionary<int, int> { [userId.Value] = points }, cancellationToken);
-        return new(SyncOsrsAccountCollectionResult.Success, synced, notOnTemple, points, firstSyncs);
+        return new(SyncOsrsAccountCollectionResult.Success, synced, notOnTemple, points, firstSyncs, unfinished);
     }
 
     // /syncgroupitems and the periodic sync before the role sync: every linked member of the Temple group.
@@ -87,6 +92,7 @@ public class SyncOsrsAccountCollectionService(
         {
             if (!accounts.TryGetValue(OsrsNames.Normalize(member.OsrsName), out RunescapeAccount? account)) { continue; }
 
+            if (member.Items.Count == 0) { continue; }
             int awarded = ApplyItems(account, member.Items, itemIds, existingLogs);
             earned[account.GoodplaceUserId] = earned.GetValueOrDefault(account.GoodplaceUserId) + awarded;
         }
@@ -119,6 +125,10 @@ public class SyncOsrsAccountCollectionService(
             .Where(x => accountIds.Contains(x.RunescapeAccountId))
             .ToDictionaryAsync(y => (y.RunescapeAccountId, y.ItemId), cancellationToken);
 
+    // Nothing recorded means nothing was known at the time, so that wasn't a real first sync.
+    private static bool IsFirstSync(RunescapeAccount account, Dictionary<(int AccountId, int ItemId), CollectionLog> existingLogs) =>
+        !account.SyncedCollectionLog || !existingLogs.Keys.Any(x => x.AccountId == account.Id);
+
     // Updates the account's collection log with the items from Temple and returns the points earned.
     private int ApplyItems(
         RunescapeAccount account,
@@ -126,11 +136,12 @@ public class SyncOsrsAccountCollectionService(
         Dictionary<int, (int Id, int Points)> itemIds,
         Dictionary<(int, int), CollectionLog> existingLogs)
     {
-        int awarded = 0;
+        bool firstSync = IsFirstSync(account, existingLogs);
+        int awarded = 0, unknown = 0;
         foreach (ParsedItem item in items)
         {
             // Items that aren't in the database yet are skipped (an admin adds new items with /syncitems)
-            if (!itemIds.TryGetValue(item.OsrsId, out var itemId)) { continue; }
+            if (!itemIds.TryGetValue(item.OsrsId, out var itemId)) { unknown++; continue; }
 
             int newAmount = 0;
             if (existingLogs.TryGetValue((account.Id, itemId.Id), out CollectionLog? log))
@@ -155,13 +166,29 @@ public class SyncOsrsAccountCollectionService(
             }
 
             // No points on the first sync, that only records what the account already had
-            if (account.SyncedCollectionLog && newAmount > 0)
+            int points = itemId.Points * newAmount;
+            if (!firstSync && points > 0)
             {
-                awarded += itemId.Points * newAmount;
+                awarded += points;
+                db.FoundItems.Add(new FoundItem
+                {
+                    ItemId = itemId.Id,
+                    RunescapeAccountId = account.Id,
+                    Amount = newAmount,
+                    Points = points,
+                    FoundAt = time.GetUtcNow().UtcDateTime
+                });
             }
         }
 
-        account.SyncedCollectionLog = true;
+        if (firstSync)
+        {
+            account.SyncedCollectionLog = unknown == 0;
+            if (unknown > 0)
+            {
+                logger.LogWarning("The first collection log sync of {Account} isn't finished, {Unknown} items are unknown: run /syncitems", account.RunescapeName, unknown);
+            }
+        }
         return awarded;
     }
 }

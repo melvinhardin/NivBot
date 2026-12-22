@@ -7,6 +7,6 @@ public class Item
     public int OsrsId { get; set; }
     public required string OsrsName { get; set; }
 
-    // Points (and currency) per new item obtained, set with /setitempoints.
+    // Points (and currency) per new item obtained, set with /items. 0 = the item gives no points.
     public int Points { get; set; }
 }

@@ -953,6 +953,41 @@ namespace NivBot.Migrations
                         });
                 });
 
+            modelBuilder.Entity("NivBot.DataLayer.Models.FoundItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("Amount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("FoundAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("ItemId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Points")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("RunescapeAccountId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ItemId");
+
+                    b.HasIndex("RunescapeAccountId");
+
+                    b.ToTable("FoundItems", t =>
+                        {
+                            t.HasCheckConstraint("CK_FoundItem_Amount", "\"Amount\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("NivBot.DataLayer.Models.GlobalActivityBlocklist", b =>
                 {
                     b.Property<int>("ActivityId")
@@ -2486,6 +2521,25 @@ namespace NivBot.Migrations
                     b.Navigation("Activity");
 
                     b.Navigation("Item");
+                });
+
+            modelBuilder.Entity("NivBot.DataLayer.Models.FoundItem", b =>
+                {
+                    b.HasOne("NivBot.DataLayer.Models.Item", "Item")
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("NivBot.DataLayer.Models.RunescapeAccount", "RunescapeAccount")
+                        .WithMany()
+                        .HasForeignKey("RunescapeAccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Item");
+
+                    b.Navigation("RunescapeAccount");
                 });
 
             modelBuilder.Entity("NivBot.DataLayer.Models.GlobalActivityBlocklist", b =>

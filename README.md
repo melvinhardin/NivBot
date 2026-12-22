@@ -101,7 +101,8 @@ as above. If your database was created by the old `postgres:latest` image, check
 | `/skilltask`, `/bosstask` | everyone | Show the current task, get a new one when it's done. Buttons to skip (cooldown) or block (capped) |
 | `/taskblocks` | everyone | Remove blocked tasks |
 | `/synccollection` | everyone | Update your collection log from TempleOSRS (points for new items) |
-| `/points`, `/leaderboard` | everyone | Your points / the top 10 |
+| `/points` | everyone | Your points and rank |
+| `/leaderboard` | everyone | The top 10; also reads the newest items and updates the leaderboard channel |
 | `/updateroles` | everyone | Check your achievements, update your roles right away and see which badges you are close to (only you see it) |
 | `/syncactivities`, `/syncitems`, `/syncgroupitems` | admins | Sync activities, collection log items, group collection logs |
 | `/givepoints` | admins | Give a registered member points (no currency), 1 to 10,000 at a time |
@@ -119,6 +120,10 @@ updates it every day at `Leaderboard:RefreshTime` (UTC, default midnight). The b
 instead of posting a new one, so give the leaderboard a channel of its own; read-only for members works well.
 The bot needs View Channel, Read Message History and Send Messages there. If the message is deleted, the next
 refresh posts a new one.
+
+`/leaderboard` does the same refresh right away. When `Temple:GroupId` is set, both first read the group's new collection
+log items from TempleOSRS (at most once a minute), so their points count. Members outside the Temple group use
+`/synccollection` for that. In the leaderboard channel itself only you see the answer.
 
 A second message under it shows the last 10 items that gave points, with the account and member that found them. It is
 updated together with the leaderboard. The time shown is when the bot saw the item on TempleOSRS, not when it dropped.

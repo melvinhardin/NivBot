@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Time.Testing;
 using NivBot.Features.Points;
 using NivBot.Features.Shared;
 
@@ -26,7 +27,7 @@ public class LeaderboardTests
     {
         string text = LeaderboardText.Render([new(111, 5)], Noon);
 
-        Assert.EndsWith($"-# Updated <t:{Noon.ToUnixTimeSeconds()}:f>, refreshed every day", text);
+        Assert.EndsWith($"-# Updated <t:{Noon.ToUnixTimeSeconds()}:f>, refreshed every day and with /leaderboard", text);
         Assert.True(LeaderboardText.IsLeaderboardPost(text));
         Assert.False(LeaderboardText.IsLeaderboardPost("Welcome to the leaderboard channel"));
     }
@@ -41,7 +42,30 @@ public class LeaderboardTests
         string text = LeaderboardText.Render(entries, Noon);
 
         Assert.True(text.Length < DiscordText.MaxMessageLength);
-        Assert.EndsWith("refreshed every day", text);
+        Assert.EndsWith("refreshed every day and with /leaderboard", text);
+    }
+
+    [Theory]
+    [InlineData(false, LeaderboardChannelStatus.NotConfigured, "")]
+    [InlineData(false, LeaderboardChannelStatus.Updated, "-# <#5> is updated too\n")]
+    [InlineData(false, LeaderboardChannelStatus.Failed, "-# <#5> couldn't be updated, an admin can find the reason in the bot's logs\n")]
+    [InlineData(true, LeaderboardChannelStatus.NotConfigured, "-# TempleOSRS can't be reached right now, the newest items may be missing\n")]
+    public void The_command_says_what_was_updated(bool itemsFailed, LeaderboardChannelStatus channel, string expected)
+    {
+        Assert.Equal(expected, LeaderboardText.RefreshNote(new LeaderboardRefresh(itemsFailed, channel), channelId: 5));
+    }
+
+    [Fact]
+    public void Temple_is_asked_at_most_once_per_interval()
+    {
+        var time = new FakeTimeProvider(Noon);
+        var cooldown = new LeaderboardItemsCooldown(time);
+
+        Assert.True(cooldown.TryStart());
+        Assert.False(cooldown.TryStart());
+
+        time.Advance(LeaderboardItemsCooldown.Interval);
+        Assert.True(cooldown.TryStart());
     }
 
     [Theory]

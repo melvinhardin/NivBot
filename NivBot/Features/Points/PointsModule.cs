@@ -6,7 +6,11 @@ using NivBot.Features.Shared;
 
 namespace NivBot.Features.Points
 {
-    public class PointsModule(PointsService pointsService, ILogger<PointsModule> logger) : ApplicationCommandModule<ApplicationCommandContext>
+    public class PointsModule(
+        PointsService pointsService,
+        LeaderboardRefreshService leaderboardRefresh,
+        LeaderboardOptions leaderboardOptions,
+        ILogger<PointsModule> logger) : ApplicationCommandModule<ApplicationCommandContext>
     {
         [SlashCommand("points", "Show your Goodplace points and currency")]
         public async Task PointsAsync()
@@ -29,15 +33,20 @@ namespace NivBot.Features.Points
             await ModifyResponseAsync(message => message.Content = reply);
         }
 
-        [SlashCommand("leaderboard", "Show the top 10 by Goodplace points")]
+        [SlashCommand("leaderboard", "Show the top 10 by Goodplace points and update the leaderboard channel")]
         public async Task LeaderboardAsync()
         {
-            await RespondAsync(InteractionCallback.DeferredMessage());
+            // In the leaderboard channel only the member sees the answer, so the two messages there stay the only ones
+            bool inLeaderboardChannel = Context.Channel.Id == leaderboardOptions.ChannelId;
+            await RespondAsync(InteractionCallback.DeferredMessage(inLeaderboardChannel ? MessageFlags.Ephemeral : null));
 
             string reply;
             try
             {
-                reply = LeaderboardText.Render(await pointsService.GetLeaderboardAsync(10));
+                // First the refresh, it can add points for new items
+                LeaderboardRefresh refresh = await leaderboardRefresh.RefreshAsync();
+                reply = LeaderboardText.Render(await pointsService.GetLeaderboardAsync(10))
+                    + LeaderboardText.RefreshNote(refresh, leaderboardOptions.ChannelId);
             }
             catch (Exception ex)
             {

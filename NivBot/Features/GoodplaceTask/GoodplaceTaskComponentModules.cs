@@ -12,13 +12,18 @@ namespace NivBot.Features.GoodplaceTask
         public Task SkipAsync(TaskType type) =>
             RunAsync(type, "skip", () => taskService.SkipTaskAsync((long)Context.User.Id, type));
 
+        // taskKey: the task the button was shown for, see SkipOption
+        [ComponentInteraction(TaskMessages.BuySkipId)]
+        public Task BuySkipAsync(TaskType type, int taskKey) =>
+            RunAsync(type, "paid skip", () => taskService.BuySkipAsync((long)Context.User.Id, type, taskKey));
+
         [ComponentInteraction(TaskMessages.BlockId)]
         public Task BlockAsync(TaskType type) =>
             RunAsync(type, "block", () => taskService.BlockTaskAsync((long)Context.User.Id, type));
 
         private async Task RunAsync(TaskType type, string action, Func<Task<GoodplaceTaskResult>> run)
         {
-            // Acknowledge first: the hiscores lookup can take longer than Discord's 3 second limit.
+            // Acknowledge first: the stats lookup can take longer than Discord's 3 second limit.
             await RespondAsync(InteractionCallback.DeferredModifyMessage);
 
             GoodplaceTaskResult result;

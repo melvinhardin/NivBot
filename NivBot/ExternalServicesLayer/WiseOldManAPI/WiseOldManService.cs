@@ -1,4 +1,6 @@
+using NivBot.DataLayer.Enums;
 using System.Globalization;
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 
@@ -6,8 +8,40 @@ namespace NivBot.ExternalServicesLayer.WiseOldManAPI;
 
 // Typed client for the Wise Old Man API, registered in Program.cs with the base address https://api.wiseoldman.net/v2/
 // API docs: https://docs.wiseoldman.net
-public sealed class WiseOldManService(HttpClient httpClient) : IWiseOldManService
+public sealed class WiseOldManService(HttpClient httpClient, WiseOldManThrottle throttle) : IWiseOldManService
 {
+    // https://docs.wiseoldman.net/api/players/player-endpoints#get-player-details
+    public async Task<TrackedStats?> GetPlayerStatsAsync(string osrsName, CancellationToken cancellationToken = default)
+    {
+        await throttle.WaitForTurnAsync(cancellationToken);
+
+        using HttpResponseMessage response = await httpClient.GetAsync($"players/{Uri.EscapeDataString(osrsName)}", cancellationToken);
+        if (response.StatusCode == HttpStatusCode.NotFound) { return null; }
+        using JsonDocument document = await ReadResponseAsync(response);
+
+        // Null for a player that was added but never updated
+        if (!document.RootElement.TryGetProperty("latestSnapshot", out JsonElement snapshot)
+            || snapshot.ValueKind != JsonValueKind.Object
+            || !snapshot.TryGetProperty("data", out JsonElement data)
+            || !data.TryGetProperty("skills", out JsonElement skills))
+        {
+            return null;
+        }
+
+        JsonElement overall = skills.TryGetProperty("overall", out JsonElement found) ? found : default;
+        return TrackedStats.Create(
+            ((int)(overall.FindLong("level") ?? 0), overall.FindLong("experience") ?? 0),
+            Enum.GetValues<Skills>().Select(x =>
+                (x, skills.TryGetProperty(x.ToString().ToLowerInvariant(), out JsonElement skill) ? skill.FindLong("experience") ?? 0 : 0)),
+            Scores(data, "bosses", "kills").Concat(Scores(data, "activities", "score")),
+            TrackerNames.ReadTime(snapshot, "createdAt"));
+    }
+
+    private static IEnumerable<(string Name, long Score)> Scores(JsonElement data, string section, string value) =>
+        data.TryGetProperty(section, out JsonElement metrics) && metrics.ValueKind == JsonValueKind.Object
+            ? metrics.EnumerateObject().Select(x => (x.Name, x.Value.FindLong(value) ?? 0)).ToList()
+            : [];
+
     public async Task<(string Id, string VerificationCode)> CreateCompetitionAsync(string title, string metric, DateTime startUtc, DateTime endUtc, int groupId, string groupVerificationCode)
     {
         var body = new Dictionary<string, object>

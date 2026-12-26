@@ -4,25 +4,40 @@ using NivBot.DataLayer;
 using NivBot.DataLayer.Enums;
 using NivBot.DataLayer.Models;
 using NivBot.ExternalServicesLayer;
-using NivBot.ExternalServicesLayer.OsrsAPI;
+using NivBot.ExternalServicesLayer.TempleAPI;
+using NivBot.ExternalServicesLayer.WiseOldManAPI;
 // Not importing the OsrsAPI.Models namespace: its Skills class would clash with the Skills enum.
 using PlayerStats = NivBot.ExternalServicesLayer.OsrsAPI.Models.PlayerStats;
 
 namespace NivBot.Features.Shared;
 
-public enum StatsRefreshResult
-{
-    Success,
-    HiscoresUnavailable
-}
+// Accounts: with the newest stats that could be read.
+// Unavailable: neither site could be read for one of the accounts.
+// Outdated: names of the accounts both sites are behind on (or don't track), their stats are the last known ones.
+// UpdatedAt: when the site last updated the player, the oldest one with several accounts.
+public sealed record StatsRefresh(
+    List<RunescapeAccount> Accounts,
+    bool Unavailable,
+    IReadOnlyList<string> Outdated,
+    DateTimeOffset? UpdatedAt);
 
-// Keeps RunescapeStats and ActivityLogs in line with the OSRS hiscores.
-public class OsrsAccountStatsService(GoodplaceContext db, IOsrsHighscoreService hiscores, ILogger<OsrsAccountStatsService> logger)
+// Keeps RunescapeStats and ActivityLogs up to date from TempleOSRS, or Wise Old Man when Temple is behind.
+// Not from the hiscores: Jagex allows only few requests, /addcharacter needs those.
+public class OsrsAccountStatsService(
+    GoodplaceContext db,
+    ITempleService temple,
+    IWiseOldManService wiseOldMan,
+    ILogger<OsrsAccountStatsService> logger)
 {
-    // Loads every account of the user (tracked, with stats and activity logs) and updates them from the hiscores.
+    private enum AccountRefresh { Updated, Outdated, Unavailable }
+
+    // These are ratings and can go down, unlike XP and kill counts. A lower one says nothing about how old the stats are.
+    private static readonly HashSet<string> Ratings = [.. new[] { "LMS - Rank", "PvP Arena - Rank" }.Select(TrackerNames.Key)];
+
+    // Loads every account of the user (tracked, with stats and activity logs) and updates them.
     // Does not save: the caller saves together with its own changes.
     // activityIds: activity name -> id, pass it when refreshing many users to load it only once.
-    public async Task<(StatsRefreshResult Result, List<RunescapeAccount> Accounts)> RefreshUserAccountsAsync(
+    public async Task<StatsRefresh> RefreshUserAccountsAsync(
         int goodplaceUserId,
         IReadOnlyDictionary<string, int>? activityIds = null,
         CancellationToken cancellationToken = default)
@@ -34,41 +49,86 @@ public class OsrsAccountStatsService(GoodplaceContext db, IOsrsHighscoreService 
             .AsSplitQuery()
             .ToListAsync(cancellationToken);
 
-        if (accounts.Count == 0) { return (StatsRefreshResult.Success, accounts); }
+        if (accounts.Count == 0) { return new StatsRefresh(accounts, false, [], null); }
 
-        activityIds ??= await GetActivityIdsByNameAsync(cancellationToken);
+        // TrackerNames key -> id
+        Dictionary<string, int> trackerIds = (activityIds ?? await GetActivityIdsByNameAsync(cancellationToken))
+            .GroupBy(x => TrackerNames.Key(x.Key))
+            .ToDictionary(x => x.Key, x => x.First().Value);
+
+        var outdated = new List<string>();
+        DateTimeOffset? oldest = null;
 
         foreach (RunescapeAccount account in accounts)
         {
-            PlayerStats? stats;
-            try
-            {
-                stats = await hiscores.GetPlayerStatsAsync(account.RunescapeName, cancellationToken);
-            }
-            catch (Exception ex) when (ExternalFailure.IsExpected(ex) && !cancellationToken.IsCancellationRequested)
-            {
-                logger.LogWarning(ex, "Hiscores lookup failed for {Account}", account.RunescapeName);
-                return (StatsRefreshResult.HiscoresUnavailable, accounts);
-            }
-
-            // Renamed or banned accounts drop off the hiscores, keep their last known stats.
-            if (stats == null)
-            {
-                logger.LogInformation("{Account} is not on the hiscores anymore, keeping its last known stats", account.RunescapeName);
-                continue;
-            }
-
-            ApplyStats(account, stats, activityIds);
+            (AccountRefresh result, DateTimeOffset? updatedAt) = await RefreshAccountAsync(account, trackerIds, cancellationToken);
+            if (result == AccountRefresh.Unavailable) { return new StatsRefresh(accounts, true, outdated, oldest); }
+            if (result == AccountRefresh.Outdated) { outdated.Add(account.RunescapeName); }
+            if (updatedAt < (oldest ?? DateTimeOffset.MaxValue)) { oldest = updatedAt; }
         }
 
-        return (StatsRefreshResult.Success, accounts);
+        return new StatsRefresh(accounts, false, outdated, oldest);
+    }
+
+    // Uses the first site that isn't behind on what the bot already knows. Wise Old Man is only asked when Temple can't
+    // be used. Stats that are behind are not applied at all, the last known ones are kept.
+    private async Task<(AccountRefresh Result, DateTimeOffset? UpdatedAt)> RefreshAccountAsync(
+        RunescapeAccount account,
+        IReadOnlyDictionary<string, int> trackerIds,
+        CancellationToken cancellationToken)
+    {
+        (bool templeFailed, TrackedStats? stats) = await ReadAsync("TempleOSRS", temple.GetPlayerStatsAsync, account, cancellationToken);
+        if (stats == null || IsBehind(account, stats.Stats, trackerIds))
+        {
+            (_, stats) = await ReadAsync("Wise Old Man", wiseOldMan.GetPlayerStatsAsync, account, cancellationToken);
+            if (stats == null || IsBehind(account, stats.Stats, trackerIds))
+            {
+                // Updating Temple only helps when Temple can be reached
+                return (templeFailed ? AccountRefresh.Unavailable : AccountRefresh.Outdated, null);
+            }
+        }
+
+        ApplyStats(account, stats.Stats, trackerIds);
+        return (AccountRefresh.Updated, stats.UpdatedAt);
+    }
+
+    private async Task<(bool Failed, TrackedStats? Stats)> ReadAsync(
+        string site,
+        Func<string, CancellationToken, Task<TrackedStats?>> read,
+        RunescapeAccount account,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return (false, await read(account.RunescapeName, cancellationToken));
+        }
+        catch (Exception ex) when (ExternalFailure.IsExpected(ex) && !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "{Site} stats lookup failed for {Account}", site, account.RunescapeName);
+            return (true, null);
+        }
+    }
+
+    // True when any XP or kill count is lower than the last known one. Those never go down in the game, so the stats
+    // are from before the bot's. Unranked values (-1) say nothing.
+    public static bool IsBehind(RunescapeAccount account, PlayerStats stats, IReadOnlyDictionary<string, int> activityIds)
+    {
+        Dictionary<int, long> xp = stats.Skills.Where(x => x.Xp >= 0).ToDictionary(x => x.Id, x => x.Xp);
+        if (account.RunescapeStats.Any(x => xp.TryGetValue((int)x.Skill, out long value) && value < x.Xp)) { return true; }
+
+        Dictionary<int, int> known = account.ActivityLogs.ToDictionary(x => x.ActivityId, x => x.Amount);
+        return stats.Activities.Any(x => x.Score >= 0
+            && !Ratings.Contains(x.Name)
+            && activityIds.TryGetValue(x.Name, out int id)
+            && known.TryGetValue(id, out int amount)
+            && x.Score < amount);
     }
 
     public async Task<IReadOnlyDictionary<string, int>> GetActivityIdsByNameAsync(CancellationToken cancellationToken = default) =>
         await db.Activities.AsNoTracking().ToDictionaryAsync(x => x.OsrsName, x => x.Id, cancellationToken);
 
-    // Copies hiscores values onto the account.
-    // The hiscores return -1 for anything unranked: new rows store 0, existing values are never overwritten by -1.
+    // Copies stats (from the hiscores, TempleOSRS or Wise Old Man) onto the account. activityIds: by the names in stats.
+    // Unranked values are -1: new rows store 0, existing values are never overwritten by -1.
     // Activities that are not in the Activities table yet are skipped (an admin adds them with /syncactivities).
     public static void ApplyStats(RunescapeAccount account, PlayerStats stats, IReadOnlyDictionary<string, int> activityIds)
     {

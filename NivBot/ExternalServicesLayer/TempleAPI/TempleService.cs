@@ -1,4 +1,5 @@
-﻿using NivBot.ExternalServicesLayer.TempleAPI.Models;
+﻿using NivBot.DataLayer.Enums;
+using NivBot.ExternalServicesLayer.TempleAPI.Models;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
@@ -10,6 +11,8 @@ namespace NivBot.ExternalServicesLayer.TempleAPI;
 // API docs: https://templeosrs.com/api_doc.php
 public sealed class TempleService(HttpClient httpClient) : ITempleService
 {
+    private const int PlayerNotFoundCode = 402;
+
     // Collection logs of every member of a group.
     // https://templeosrs.com/api_doc.php#Group_Collection_Log
     public async Task<List<ParsedMember>> GetGroupCollectionsAsync(int groupId)
@@ -67,6 +70,37 @@ public sealed class TempleService(HttpClient httpClient) : ITempleService
         var result = new Dictionary<int, int>();
         CollectItems(items, result);
         return result.Select(x => new ParsedItem { OsrsId = x.Key, Amount = x.Value }).ToList();
+    }
+
+    // https://templeosrs.com/api_doc.php#Player_Stats
+    public async Task<TrackedStats?> GetPlayerStatsAsync(string osrsName, CancellationToken cancellationToken = default)
+    {
+        using HttpResponseMessage response = await httpClient.GetAsync($"player_stats.php?player={Uri.EscapeDataString(osrsName)}&bosses=1", cancellationToken);
+        if (response.StatusCode == HttpStatusCode.NotFound) { return null; }
+        response.EnsureSuccessStatusCode();
+
+        using JsonDocument document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        JsonElement root = document.RootElement;
+        if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("error", out JsonElement error))
+        {
+            // An unknown player is {"error": {"Code": 402, ...}} with status 200
+            if (error.FindLong("Code", "code") == PlayerNotFoundCode) { return null; }
+            throw new ExternalApiException($"TempleOSRS: {error.FindString("Message", "message") ?? error.ToString()}");
+        }
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("data", out JsonElement data) || data.ValueKind != JsonValueKind.Object)
+        {
+            throw new ExternalApiException($"TempleOSRS returned no stats for {osrsName}.");
+        }
+
+        long? checkedAt = data.TryGetProperty("info", out JsonElement info) ? info.FindLong("Last checked unix") : null;
+        return TrackedStats.Create(
+            ((int)(data.FindLong("Overall_level") ?? 0), data.FindLong("Overall") ?? 0),
+            Enum.GetValues<Skills>().Select(x => (x, data.FindLong(x == Skills.Runecrafting ? "Runecraft" : x.ToString()) ?? 0)),
+            // Every boss and clue is a property next to the skills. The others (ranks, EHB...) match no activity.
+            data.EnumerateObject()
+                .Where(x => x.Value.ValueKind == JsonValueKind.Number)
+                .Select(x => (x.Name, data.FindLong(x.Name) ?? 0)),
+            checkedAt is long seconds ? DateTimeOffset.FromUnixTimeSeconds(seconds) : null);
     }
 
     public async Task<(string Id, string Key)> CreateCompetitionAsync(string name, string metric, DateTime startUtc, DateTime endUtc, int groupId, string groupKey)

@@ -100,6 +100,7 @@ public static class ServiceRegistration
     private static void AddExternalApis(IServiceCollection services, WiseOldManOptions womOptions)
     {
         services.AddSingleton<HiscoresThrottle>();
+        services.AddSingleton<WiseOldManThrottle>();
         services
             .AddHttpClient<IOsrsHighscoreService, OsrsHighscoreService>(client =>
             {

@@ -57,6 +57,17 @@ public class GoodplaceContext(DbContextOptions<GoodplaceContext> options) : DbCo
         return changed > 0;
     }
 
+    // The same for currency, for things members buy with it.
+    public async Task<bool> TryRemoveCurrencyAsync(int goodplaceUserId, int currency, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(currency);
+
+        int changed = await Wallets
+            .Where(x => x.GoodplaceUserId == goodplaceUserId && x.GoodplaceCurrency >= currency)
+            .ExecuteUpdateAsync(x => x.SetProperty(w => w.GoodplaceCurrency, w => w.GoodplaceCurrency - currency), cancellationToken);
+        return changed > 0;
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(GoodplaceContext).Assembly);
 }

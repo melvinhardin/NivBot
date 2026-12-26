@@ -1,3 +1,4 @@
+using NetCord.Rest;
 using NivBot.DataLayer.Enums;
 using NivBot.DataLayer.Models;
 using NivBot.DataLayer.Seed;
@@ -168,12 +169,40 @@ public class TaskMessagesTests
     [InlineData(GoodplaceTaskStatus.InProgress, true)]
     [InlineData(GoodplaceTaskStatus.Assigned, true)]
     [InlineData(GoodplaceTaskStatus.SkipOnCooldown, true)]
+    [InlineData(GoodplaceTaskStatus.NotEnoughCurrency, true)]
     [InlineData(GoodplaceTaskStatus.NotRegistered, false)]
     [InlineData(GoodplaceTaskStatus.Error, false)]
     public void Buttons_only_show_with_a_task(GoodplaceTaskStatus status, bool expected)
     {
         var result = new GoodplaceTaskResult(status, new TaskProgress(TaskType.Skill, "Cooking", 0, 1));
         Assert.Equal(expected, TaskMessages.Components(result, TaskType.Skill).Any());
+    }
+
+    [Theory]
+    [InlineData(true, 5, "Skip (free)", "task-skip:1")]
+    [InlineData(false, 5, "Skip (5 currency)", "task-skip-paid:1:42")]
+    [InlineData(false, 0, "Skip", "task-skip:1")]
+    public void The_skip_button_shows_what_it_costs(bool free, int cost, string label, string customId)
+    {
+        var result = new GoodplaceTaskResult(GoodplaceTaskStatus.InProgress, new TaskProgress(TaskType.Boss, "Vorkath", 0, 1), Skip: new SkipOption(free, cost, TaskKey: 42));
+
+        var row = Assert.IsType<ActionRowProperties>(Assert.Single(TaskMessages.Components(result, TaskType.Boss)));
+        ButtonProperties skip = row.OfType<ButtonProperties>().First();
+
+        Assert.Equal((label, customId), (skip.Label, skip.CustomId));
+    }
+
+    [Fact]
+    public void Skip_messages_show_the_price_and_the_balance()
+    {
+        var offer = new SkipOption(Free: false, Cost: 5, TaskKey: 1);
+
+        Assert.Equal("Your next free skill task skip is in 3h 0m. You can skip now for 5 currency.", TaskMessages.Render(
+            new GoodplaceTaskResult(GoodplaceTaskStatus.SkipOnCooldown, CooldownRemaining: TimeSpan.FromHours(3), Skip: offer), TaskType.Skill));
+        Assert.Equal("Skipping costs 5 currency, you have 4. Your next free skill task skip is in 3h 0m.", TaskMessages.Render(
+            new GoodplaceTaskResult(GoodplaceTaskStatus.NotEnoughCurrency, CooldownRemaining: TimeSpan.FromHours(3), Skip: offer, Currency: 4), TaskType.Skill));
+        Assert.StartsWith("Skipped **Cooking** for 5 currency, you have 7 left.", TaskMessages.Render(
+            new GoodplaceTaskResult(GoodplaceTaskStatus.Skipped, new TaskProgress(TaskType.Skill, "Mining", 0, 1), "Cooking", CurrencySpent: 5, Currency: 7), TaskType.Skill));
     }
 
     [Fact]

@@ -12,7 +12,8 @@ using System.Net;
 namespace NivBot.Features.Roles;
 
 // What a sync changed for one member. CloseTo: badges the member is close to, e.g. "Vorkath Expert: 1,520 / 1,700 Vorkath".
-public sealed record RoleSyncSummary(List<string> Added, List<string> Removed, List<string> Errors, List<string> CloseTo);
+// Outdated: accounts whose stats are behind on TempleOSRS and Wise Old Man.
+public sealed record RoleSyncSummary(List<string> Added, List<string> Removed, List<string> Errors, List<string> CloseTo, List<string> Outdated);
 
 // Gives members the roles they qualify for (see DiscordRole). Never removes a role, except the lower tiers
 // of a tier group once a higher tier is given. Roles without a rule are never touched.
@@ -58,7 +59,7 @@ public class RoleSyncService(
             .Select(x => new { x.Id, x.DiscordUserId })
             .ToListAsync(cancellationToken);
 
-        int changed = 0;
+        int changed = 0, outdated = 0;
         foreach (var member in members)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -66,6 +67,7 @@ public class RoleSyncService(
             {
                 RoleSyncSummary summary = await SyncMemberAsync(member.Id, member.DiscordUserId, snapshot, cancellationToken);
                 if (summary.Added.Count + summary.Removed.Count > 0) { changed++; }
+                outdated += summary.Outdated.Count;
                 foreach (string error in summary.Errors) { logger.LogWarning("Role sync for {User}: {Error}", member.DiscordUserId, error); }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -76,7 +78,7 @@ public class RoleSyncService(
 
             if (options.DelayBetweenMembers > TimeSpan.Zero) { await Task.Delay(options.DelayBetweenMembers, cancellationToken); }
         }
-        logger.LogInformation("Role sync done: {Members} members checked, {Changed} changed", members.Count, changed);
+        logger.LogInformation("Role sync done: {Members} members checked, {Changed} changed, {Outdated} accounts out of date on TempleOSRS", members.Count, changed, outdated);
     }
 
     // /updateroles: one member, right now. Null when the user isn't registered or has no linked accounts.
@@ -93,19 +95,20 @@ public class RoleSyncService(
 
     private async Task<RoleSyncSummary> SyncMemberAsync(int userId, long discordId, Snapshot snapshot, CancellationToken cancellationToken)
     {
-        var summary = new RoleSyncSummary([], [], [], []);
+        var summary = new RoleSyncSummary([], [], [], [], []);
 
-        // Fresh stats from the hiscores. When they are down, the last known stats are used.
-        var (refresh, accounts) = await statsService.RefreshUserAccountsAsync(userId, snapshot.ActivityIds, cancellationToken);
-        if (refresh == StatsRefreshResult.HiscoresUnavailable)
+        // Fresh stats from TempleOSRS or Wise Old Man. When both are down or behind, the last known stats are used.
+        StatsRefresh refresh = await statsService.RefreshUserAccountsAsync(userId, snapshot.ActivityIds, cancellationToken);
+        if (refresh.Unavailable)
         {
-            summary.Errors.Add("the hiscores couldn't be reached, used the last known stats");
+            summary.Errors.Add("TempleOSRS and Wise Old Man couldn't be reached, used the last known stats");
         }
+        summary.Outdated.AddRange(refresh.Outdated);
         await db.SaveChangesAsync(cancellationToken);
 
         if (snapshot.Rules.Count == 0) { return summary; }
 
-        MemberStats stats = await BuildStatsAsync(accounts, snapshot, cancellationToken);
+        MemberStats stats = await BuildStatsAsync(refresh.Accounts, snapshot, cancellationToken);
 
         foreach (IGrouping<long, DiscordRole> guildRules in snapshot.Rules.GroupBy(x => x.GuildId))
         {

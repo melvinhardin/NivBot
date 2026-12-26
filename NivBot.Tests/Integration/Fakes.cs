@@ -3,6 +3,7 @@ using NivBot.ExternalServicesLayer.OsrsAPI;
 using NivBot.ExternalServicesLayer.OsrsAPI.Models;
 using NivBot.ExternalServicesLayer.TempleAPI;
 using NivBot.ExternalServicesLayer.TempleAPI.Models;
+using NivBot.ExternalServicesLayer.WiseOldManAPI;
 using System.Collections.Concurrent;
 using SkillEnum = NivBot.DataLayer.Enums.Skills;
 
@@ -32,9 +33,52 @@ public sealed class FakeHiscores : IOsrsHighscoreService
     }
 }
 
-// TempleOSRS with a collection log per player.
+// What TempleOSRS or Wise Old Man knows about the players' stats. Follows the hiscores until a test sets something else.
+public sealed class FakeTracker
+{
+    public IOsrsHighscoreService? Hiscores { get; set; }
+
+    // Thrown by every lookup when set
+    public Exception? Error { get; set; }
+
+    // null: the site doesn't track the player
+    public ConcurrentDictionary<string, TrackedStats?> Players { get; } = new();
+
+    public int Requests { get; private set; }
+
+    public void Set(string player, SkillEnum skill, long xp) => Players[player] = TrackedStats.Create((1, xp), [(skill, xp)], [], DateTimeOffset.UnixEpoch);
+
+    public async Task<TrackedStats?> GetAsync(string player, CancellationToken cancellationToken)
+    {
+        Requests++;
+        if (Error != null) { throw Error; }
+        if (Players.TryGetValue(player, out TrackedStats? stats)) { return stats; }
+
+        PlayerStats? current = Hiscores == null ? null : await Hiscores.GetPlayerStatsAsync(player, cancellationToken);
+        return current == null ? null : new TrackedStats(current, DateTimeOffset.UnixEpoch);
+    }
+}
+
+public sealed class FakeWiseOldMan : IWiseOldManService
+{
+    public FakeTracker Stats { get; } = new();
+
+    public Task<TrackedStats?> GetPlayerStatsAsync(string osrsName, CancellationToken cancellationToken = default) => Stats.GetAsync(osrsName, cancellationToken);
+    public Task<(string Id, string VerificationCode)> CreateCompetitionAsync(string title, string metric, DateTime startUtc, DateTime endUtc, int groupId, string groupVerificationCode) => throw new NotSupportedException();
+    public Task<List<CompetitionStanding>> GetCompetitionStandingsAsync(string competitionId) => throw new NotSupportedException();
+    public Task UpdateAllParticipantsAsync(string competitionId, string verificationCode) => throw new NotSupportedException();
+    public Task DeleteCompetitionAsync(string competitionId, string verificationCode) => throw new NotSupportedException();
+}
+
+// TempleOSRS with stats and a collection log per player.
 public sealed class FakeTemple : ITempleService
 {
+    public FakeTracker Stats { get; } = new();
+
+    public IOsrsHighscoreService? Hiscores { get => Stats.Hiscores; set => Stats.Hiscores = value; }
+
+    public Task<TrackedStats?> GetPlayerStatsAsync(string osrsName, CancellationToken cancellationToken = default) => Stats.GetAsync(osrsName, cancellationToken);
+
     public ConcurrentDictionary<string, List<ParsedItem>> Collections { get; } = new();
 
     public Dictionary<int, string> ItemList { get; } = [];

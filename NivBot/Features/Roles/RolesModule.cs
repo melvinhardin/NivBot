@@ -151,7 +151,7 @@ namespace NivBot.Features.Roles
             syncTrigger.Request();
             await RespondAsync(InteractionCallback.Message(new InteractionMessageProperties
             {
-                Content = "Role sync started. It checks every member against the hiscores, so it can take a few minutes.",
+                Content = "Role sync started. It checks every member's stats on TempleOSRS, so it can take a few minutes.",
                 Flags = MessageFlags.Ephemeral
             }));
         }
@@ -178,7 +178,7 @@ namespace NivBot.Features.Roles
 
     public class UpdateRolesModule(RoleSyncService roleSync, ILogger<UpdateRolesModule> logger) : ApplicationCommandModule<ApplicationCommandContext>
     {
-        [SlashCommand("updateroles", "Check your achievements against the hiscores and update your roles now",
+        [SlashCommand("updateroles", "Check your achievements and update your roles now",
             Contexts = new[] { InteractionContextType.Guild })]
         public async Task UpdateRolesAsync()
         {
@@ -204,7 +204,11 @@ namespace NivBot.Features.Roles
                         foreach (string close in summary.CloseTo) { text.Append("- ").Append(close).Append('\n'); }
                     }
                     if (summary.Errors.Count > 0) { text.Append("Some roles couldn't be changed, tell an admin: ").Append(string.Join("; ", summary.Errors)); }
-                    reply = text.ToString().TrimEnd();
+                    // The notice goes last but must survive the cut to one message
+                    string notice = OutdatedStats.Notice(summary.Outdated);
+                    string body = text.ToString().TrimEnd();
+                    int room = Math.Max(0, 1990 - notice.Length);
+                    reply = (body.Length > room ? body[..room] : body) + notice;
                 }
             }
             catch (Exception ex)

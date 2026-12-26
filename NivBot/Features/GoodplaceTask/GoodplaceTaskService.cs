@@ -7,7 +7,7 @@ using NivBot.Features.Shared;
 namespace NivBot.Features.GoodplaceTask;
 
 // Skill and boss tasks. Progress is the summed XP / kill count over all of the user's linked accounts,
-// refreshed from the hiscores every time the user interacts with a task.
+// refreshed from TempleOSRS (or Wise Old Man) every time the user interacts with a task.
 // Every public method that changes a task holds the user's lock (LockRegistry.ForUser), so a double click
 // can't complete, skip or block the same task twice.
 public class GoodplaceTaskService(
@@ -27,10 +27,11 @@ public class GoodplaceTaskService(
         GoodplaceUser? user = await LoadUserAsync(discordId);
         if (user == null) { return new(GoodplaceTaskStatus.NotRegistered); }
 
-        var (refresh, accounts) = await statsService.RefreshUserAccountsAsync(user.Id);
-        if (accounts.Count == 0) { return new(GoodplaceTaskStatus.NoAccounts); }
-        if (refresh == StatsRefreshResult.HiscoresUnavailable) { return new(GoodplaceTaskStatus.HiscoresUnavailable); }
+        return await WithFreshStatsAsync(user, type, accounts => CheckAsync(user, accounts, type));
+    }
 
+    private async Task<GoodplaceTaskResult> CheckAsync(GoodplaceUser user, List<RunescapeAccount> accounts, TaskType type)
+    {
         TaskProgress? current = await GetProgressAsync(user, accounts, type);
         if (current == null)
         {
@@ -49,7 +50,16 @@ public class GoodplaceTaskService(
     }
 
     // Replaces the current task with a different one, once per TaskOptions.SkipCooldown per task type.
-    public async Task<GoodplaceTaskResult> SkipTaskAsync(long discordId, TaskType type)
+    // Never costs anything: on cooldown the result offers to buy a skip.
+    public Task<GoodplaceTaskResult> SkipTaskAsync(long discordId, TaskType type) => SkipTaskAsync(discordId, type, buyFor: null);
+
+    // The same for TaskOptions.SkipCost currency, while the free skip is on cooldown. The free skip is used when it is
+    // available again, and buying one doesn't change its cooldown.
+    // taskKey: the task the user wants to skip. When they have another one by now nothing is skipped or paid, so a
+    // double click doesn't pay twice.
+    public Task<GoodplaceTaskResult> BuySkipAsync(long discordId, TaskType type, int taskKey) => SkipTaskAsync(discordId, type, buyFor: taskKey);
+
+    private async Task<GoodplaceTaskResult> SkipTaskAsync(long discordId, TaskType type, int? buyFor)
     {
         using IDisposable _ = await locks.AcquireAsync(LockRegistry.ForUser(discordId));
 
@@ -59,32 +69,71 @@ public class GoodplaceTaskService(
         int? currentKey = CurrentTaskKey(user, type);
         if (currentKey == null) { return new(GoodplaceTaskStatus.NoActiveTask); }
 
-        DateTime now = time.GetUtcNow().UtcDateTime;
-        DateTime? lastSkip = type == TaskType.Skill ? user.GoodplaceSkillTask?.LastSkippedAt : user.GoodplaceActivityTask?.LastSkippedAt;
-        if (lastSkip != null)
+        if (buyFor != null && buyFor != currentKey)
         {
-            TimeSpan remaining = lastSkip.Value + options.SkipCooldown - now;
-            if (remaining > TimeSpan.Zero) { return new(GoodplaceTaskStatus.SkipOnCooldown, CooldownRemaining: remaining); }
+            return await WithFreshStatsAsync(user, type, accounts => CheckAsync(user, accounts, type));
         }
 
-        var (refresh, accounts) = await statsService.RefreshUserAccountsAsync(user.Id);
-        if (accounts.Count == 0) { return new(GoodplaceTaskStatus.NoAccounts); }
-        if (refresh == StatsRefreshResult.HiscoresUnavailable) { return new(GoodplaceTaskStatus.HiscoresUnavailable); }
+        TimeSpan cooldown = SkipCooldownRemaining(user, type);
+        bool pay = cooldown > TimeSpan.Zero;
+        if (pay && (buyFor == null || options.SkipCost == 0))
+        {
+            return new(GoodplaceTaskStatus.SkipOnCooldown, CooldownRemaining: cooldown, Skip: GetSkipOption(user, type));
+        }
 
+        return await WithFreshStatsAsync(user, type, accounts => SkipAsync(user, accounts, type, currentKey.Value, pay ? options.SkipCost : 0));
+    }
+
+    // cost: currency to pay, 0 uses the free skip.
+    private async Task<GoodplaceTaskResult> SkipAsync(GoodplaceUser user, List<RunescapeAccount> accounts, TaskType type, int currentKey, int cost)
+    {
         // Don't let a finished task be skipped away without its reward (and without using the skip)
         TaskProgress? current = await GetProgressAsync(user, accounts, type);
         if (current is { IsComplete: true }) { return await CompleteTaskAsync(user, accounts, type, current); }
 
-        string previousName = await GetTaskNameAsync(type, currentKey.Value);
+        string previousName = await GetTaskNameAsync(type, currentKey);
+
+        // The payment and the new task belong together. Leaving without a commit gives the currency back.
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        if (cost > 0 && !await db.TryRemoveCurrencyAsync(user.Id, cost))
+        {
+            return new(GoodplaceTaskStatus.NotEnoughCurrency, CooldownRemaining: SkipCooldownRemaining(user, type), Currency: await GetCurrencyAsync(user.Id));
+        }
+
         TaskProgress? next = await AssignTaskAsync(user, accounts, type, exclude: currentKey, allowRepeat: false);
         if (next == null) { return new(GoodplaceTaskStatus.NoTasksAvailable); }
 
-        if (type == TaskType.Skill) { user.GoodplaceSkillTask!.LastSkippedAt = now; }
-        else { user.GoodplaceActivityTask!.LastSkippedAt = now; }
+        if (cost == 0)
+        {
+            DateTime now = time.GetUtcNow().UtcDateTime;
+            if (type == TaskType.Skill) { user.GoodplaceSkillTask!.LastSkippedAt = now; }
+            else { user.GoodplaceActivityTask!.LastSkippedAt = now; }
+        }
 
         await db.SaveChangesAsync();
-        return new(GoodplaceTaskStatus.Skipped, next, previousName);
+        int currency = cost > 0 ? await GetCurrencyAsync(user.Id) : 0;
+        await transaction.CommitAsync();
+        return new(GoodplaceTaskStatus.Skipped, next, previousName, CurrencySpent: cost, Currency: currency);
     }
+
+    // 0 for a registered member without a wallet.
+    private Task<int> GetCurrencyAsync(int userId) =>
+        db.Wallets.Where(x => x.GoodplaceUserId == userId).Select(x => x.GoodplaceCurrency).FirstOrDefaultAsync();
+
+    // Zero when the free skip is available.
+    private TimeSpan SkipCooldownRemaining(GoodplaceUser user, TaskType type)
+    {
+        DateTime? lastSkip = type == TaskType.Skill ? user.GoodplaceSkillTask?.LastSkippedAt : user.GoodplaceActivityTask?.LastSkippedAt;
+        if (lastSkip == null) { return TimeSpan.Zero; }
+
+        TimeSpan remaining = lastSkip.Value + options.SkipCooldown - time.GetUtcNow().UtcDateTime;
+        return remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero;
+    }
+
+    // Null when the user has no task to skip.
+    private SkipOption? GetSkipOption(GoodplaceUser user, TaskType type) => CurrentTaskKey(user, type) is int key
+        ? new SkipOption(SkipCooldownRemaining(user, type) == TimeSpan.Zero, options.SkipCost, key)
+        : null;
 
     // Adds the current task to the user's blocklist (capped per task type) and assigns a different one.
     public async Task<GoodplaceTaskResult> BlockTaskAsync(long discordId, TaskType type)
@@ -101,31 +150,44 @@ public class GoodplaceTaskService(
             ? await db.SkillTaskBlockLists.CountAsync(x => x.GoodplaceUserId == user.Id)
             : await db.ActivityTaskBlockLists.CountAsync(x => x.GoodplaceUserId == user.Id);
         int maxBlocks = type == TaskType.Skill ? options.MaxSkillBlocks : options.MaxBossBlocks;
-        if (blockCount >= maxBlocks) { return new(GoodplaceTaskStatus.BlockLimitReached, BlockLimit: maxBlocks); }
+        if (blockCount >= maxBlocks) { return new(GoodplaceTaskStatus.BlockLimitReached, BlockLimit: maxBlocks, Skip: GetSkipOption(user, type)); }
 
-        var (refresh, accounts) = await statsService.RefreshUserAccountsAsync(user.Id);
-        if (accounts.Count == 0) { return new(GoodplaceTaskStatus.NoAccounts); }
-        if (refresh == StatsRefreshResult.HiscoresUnavailable) { return new(GoodplaceTaskStatus.HiscoresUnavailable); }
+        return await WithFreshStatsAsync(user, type, accounts => BlockAsync(user, accounts, type, currentKey.Value));
+    }
 
+    private async Task<GoodplaceTaskResult> BlockAsync(GoodplaceUser user, List<RunescapeAccount> accounts, TaskType type, int currentKey)
+    {
         // A finished task is completed instead of blocked
         TaskProgress? current = await GetProgressAsync(user, accounts, type);
         if (current is { IsComplete: true }) { return await CompleteTaskAsync(user, accounts, type, current); }
 
-        string previousName = await GetTaskNameAsync(type, currentKey.Value);
+        string previousName = await GetTaskNameAsync(type, currentKey);
         TaskProgress? next = await AssignTaskAsync(user, accounts, type, exclude: currentKey, allowRepeat: false);
         if (next == null) { return new(GoodplaceTaskStatus.NoTasksAvailable); }
 
         if (type == TaskType.Skill)
         {
-            db.SkillTaskBlockLists.Add(new SkillTaskBlocklist { GoodplaceUserId = user.Id, Skill = (Skills)currentKey.Value });
+            db.SkillTaskBlockLists.Add(new SkillTaskBlocklist { GoodplaceUserId = user.Id, Skill = (Skills)currentKey });
         }
         else
         {
-            db.ActivityTaskBlockLists.Add(new ActivityTaskBlocklist { GoodplaceUserId = user.Id, ActivityId = currentKey.Value });
+            db.ActivityTaskBlockLists.Add(new ActivityTaskBlocklist { GoodplaceUserId = user.Id, ActivityId = currentKey });
         }
 
         await db.SaveChangesAsync();
         return new(GoodplaceTaskStatus.Blocked, next, previousName);
+    }
+
+    // Refreshes the user's accounts, runs the action on them and adds how fresh the stats are, and what the skip button
+    // does now, to its result.
+    private async Task<GoodplaceTaskResult> WithFreshStatsAsync(GoodplaceUser user, TaskType type, Func<List<RunescapeAccount>, Task<GoodplaceTaskResult>> action)
+    {
+        StatsRefresh refresh = await statsService.RefreshUserAccountsAsync(user.Id);
+        if (refresh.Accounts.Count == 0) { return new(GoodplaceTaskStatus.NoAccounts); }
+        if (refresh.Unavailable) { return new(GoodplaceTaskStatus.StatsUnavailable); }
+
+        GoodplaceTaskResult result = await action(refresh.Accounts);
+        return result with { OutdatedAccounts = refresh.Outdated, StatsUpdatedAt = refresh.UpdatedAt, Skip = GetSkipOption(user, type) };
     }
 
     public async Task<List<BlockedTask>> GetBlocksAsync(long discordId)

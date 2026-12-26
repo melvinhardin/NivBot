@@ -10,6 +10,7 @@ namespace NivBot.Features.GoodplaceTask
     {
         // Custom ids: "<id>:<(int)TaskType>". NetCord reads enum parameters by their numeric value.
         public const string SkipId = "task-skip";
+        public const string BuySkipId = "task-skip-paid"; // "<id>:<(int)TaskType>:<task key>"
         public const string BlockId = "task-block";
         public const string UnblockId = "task-unblock";
 
@@ -21,11 +22,11 @@ namespace NivBot.Features.GoodplaceTask
             string kind = type == TaskType.Skill ? "skill" : "boss";
             string command = type == TaskType.Skill ? "/skilltask" : "/bosstask";
 
-            return result.Status switch
+            string text = result.Status switch
             {
                 GoodplaceTaskStatus.NotRegistered => "You are not registered yet, use /register first.",
                 GoodplaceTaskStatus.NoAccounts => "Link an Old School RuneScape account first with /addcharacter.",
-                GoodplaceTaskStatus.HiscoresUnavailable => "The OSRS hiscores can't be reached right now, try again in a few minutes.",
+                GoodplaceTaskStatus.StatsUnavailable => "TempleOSRS and Wise Old Man can't be reached right now, try again in a few minutes.",
                 GoodplaceTaskStatus.NoTasksAvailable => $"There are no other {kind} tasks to assign. Remove blocks with /taskblocks, or ask an admin to check the task settings.",
                 GoodplaceTaskStatus.NoActiveTask => $"You don't have a {kind} task, use {command} to get one.",
                 GoodplaceTaskStatus.Assigned => NewTask(result.Task),
@@ -33,12 +34,24 @@ namespace NivBot.Features.GoodplaceTask
                 GoodplaceTaskStatus.Completed =>
                     $"Task complete: **{result.PreviousTaskName}**! +{result.PointsAwarded} points, +{result.CurrencyAwarded} currency.\n" +
                     (result.Task == null ? $"There are no other {kind} tasks to assign." : NewTask(result.Task)),
-                GoodplaceTaskStatus.Skipped => $"Skipped **{result.PreviousTaskName}**.\n{NewTask(result.Task)}",
-                GoodplaceTaskStatus.SkipOnCooldown => $"You can skip a {kind} task again in {Duration(result.CooldownRemaining ?? TimeSpan.Zero)}.",
+                GoodplaceTaskStatus.Skipped => $"Skipped **{result.PreviousTaskName}**{Paid(result)}.\n{NewTask(result.Task)}",
+                GoodplaceTaskStatus.SkipOnCooldown => $"Your next free {kind} task skip is in {Duration(result.CooldownRemaining ?? TimeSpan.Zero)}."
+                    + (result.Skip is { Cost: > 0 } offer ? $" You can skip now for {Number(offer.Cost)} currency." : ""),
+                GoodplaceTaskStatus.NotEnoughCurrency =>
+                    $"Skipping costs {Number(result.Skip?.Cost ?? 0)} currency, you have {Number(result.Currency)}. Your next free {kind} task skip is in {Duration(result.CooldownRemaining ?? TimeSpan.Zero)}.",
                 GoodplaceTaskStatus.Blocked => $"Blocked **{result.PreviousTaskName}**, undo with /taskblocks.\n{NewTask(result.Task)}",
                 GoodplaceTaskStatus.BlockLimitReached => $"You already have the maximum of {result.BlockLimit} blocked {kind} tasks. Remove one with /taskblocks first.",
                 _ => "Something went wrong, try again later."
             };
+
+            if (result.OutdatedAccounts is { Count: > 0 } outdated) { return text + OutdatedStats.Notice(outdated); }
+
+            // Stats that aren't behind can still be hours old, so a member who just finished knows what to do
+            if (result.Status == GoodplaceTaskStatus.InProgress && result.StatsUpdatedAt is DateTimeOffset at)
+            {
+                text += $"\n-# Stats from <t:{at.ToUnixTimeSeconds()}:R>. Did more since then? Update your TempleOSRS and check again.";
+            }
+            return text;
         }
 
         // Skip and block buttons, shown whenever the user has a task to act on.
@@ -51,6 +64,7 @@ namespace NivBot.Features.GoodplaceTask
                 GoodplaceTaskStatus.Skipped or
                 GoodplaceTaskStatus.Blocked or
                 GoodplaceTaskStatus.SkipOnCooldown or
+                GoodplaceTaskStatus.NotEnoughCurrency or
                 GoodplaceTaskStatus.BlockLimitReached => true,
                 GoodplaceTaskStatus.Completed => result.Task != null,
                 _ => false
@@ -61,11 +75,20 @@ namespace NivBot.Features.GoodplaceTask
             [
                 new ActionRowProperties
                 {
-                    new ButtonProperties($"{SkipId}:{(int)type}", "Skip", ButtonStyle.Secondary),
+                    SkipButton(result.Skip, type),
                     new ButtonProperties($"{BlockId}:{(int)type}", "Block", ButtonStyle.Danger),
                 }
             ];
         }
+
+        // The price is on the button, and only this button can cost currency: an old "Skip (free)" button that is on
+        // cooldown by now shows the price first.
+        private static ButtonProperties SkipButton(SkipOption? skip, TaskType type) => skip switch
+        {
+            { Free: false, Cost: > 0 } => new($"{BuySkipId}:{(int)type}:{skip.TaskKey}", $"Skip ({Number(skip.Cost)} currency)", ButtonStyle.Secondary),
+            { Free: true } => new($"{SkipId}:{(int)type}", "Skip (free)", ButtonStyle.Secondary),
+            _ => new($"{SkipId}:{(int)type}", "Skip", ButtonStyle.Secondary)
+        };
 
         public static string BlocksText(IReadOnlyList<BlockedTask> blocks) => blocks.Count == 0
             ? "You have no blocked tasks."
@@ -120,6 +143,10 @@ namespace NivBot.Features.GoodplaceTask
             string kind = task.Type == TaskType.Skill ? "Skill" : "Boss";
             return $"{kind} task: **{task.Name}**, {Number(task.Gained)} / {Number(task.Required)} {unit} ({percent}%).";
         }
+
+        private static string Paid(GoodplaceTaskResult result) => result.CurrencySpent > 0
+            ? $" for {Number(result.CurrencySpent)} currency, you have {Number(result.Currency)} left"
+            : "";
 
         private static string Number(long value) => DiscordText.Number(value);
 

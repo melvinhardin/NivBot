@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using NivBot.DataLayer;
 using NivBot.ExternalServicesLayer.OsrsAPI;
 using NivBot.ExternalServicesLayer.TempleAPI;
+using NivBot.ExternalServicesLayer.WiseOldManAPI;
 using NivBot.Features.GoodplaceTask;
 using NivBot.Features.LinkOsrsAccount;
 using NivBot.Features.RegisterGoodplaceUser;
@@ -72,7 +73,11 @@ public sealed class PostgresFixture : IAsyncLifetime
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<LockRegistry>();
         services.AddSingleton(hiscores);
-        services.AddSingleton(temple ?? new FakeTemple());
+        // Unless a test says otherwise, Temple has the same stats as the hiscores
+        temple ??= new FakeTemple();
+        if (temple is FakeTemple fake) { fake.Hiscores ??= hiscores; }
+        services.AddSingleton(temple);
+        services.AddSingleton<IWiseOldManService>(new FakeWiseOldMan());
         services.AddSingleton<TaskGoalCalculator>();
         services.AddScoped<OsrsAccountStatsService>();
         services.AddScoped<GoodplaceTaskService>();

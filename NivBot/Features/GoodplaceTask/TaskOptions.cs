@@ -24,6 +24,9 @@ public sealed class TaskOptions : IValidatedOptions
     // Per task type (skill / boss). Format "hh:mm:ss" or "d.hh:mm:ss".
     public TimeSpan SkipCooldown { get; set; } = TimeSpan.FromHours(24);
 
+    // Currency (not points) for another skip while the free one is on cooldown. 0 = only the free skip.
+    public int SkipCost { get; set; } = 5;
+
     public int MaxSkillBlocks { get; set; } = 3;
     public int MaxBossBlocks { get; set; } = 10;
 
@@ -48,6 +51,7 @@ public sealed class TaskOptions : IValidatedOptions
         if (MaxSkillXp < 0) { yield return "MaxSkillXp can't be negative"; }
         if (PointsPerTask < 0 || CurrencyPerTask < 0) { yield return "PointsPerTask and CurrencyPerTask can't be negative"; }
         if (SkipCooldown < TimeSpan.Zero) { yield return "SkipCooldown can't be negative"; }
+        if (SkipCost < 0) { yield return "SkipCost can't be negative"; }
         if (MaxSkillBlocks < 0 || MaxBossBlocks < 0) { yield return "MaxSkillBlocks and MaxBossBlocks can't be negative"; }
     }
 }

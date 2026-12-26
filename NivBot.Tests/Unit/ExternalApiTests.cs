@@ -138,7 +138,7 @@ public class WiseOldManServiceTests
               {"player":{"username":"b"},"progress":{"gained":30}},
               {"progress":{"gained":99}}]}
             """;
-        var service = new WiseOldManService(FakeHandler.Client(HttpStatusCode.OK, json, out _));
+        var service = new WiseOldManService(FakeHandler.Client(HttpStatusCode.OK, json, out _), TrackerStatsTests.NewThrottle());
 
         var standings = await service.GetCompetitionStandingsAsync("5");
 
@@ -148,7 +148,7 @@ public class WiseOldManServiceTests
     [Fact]
     public async Task Create_returns_the_id_and_falls_back_to_the_group_code()
     {
-        var service = new WiseOldManService(FakeHandler.Client(HttpStatusCode.Created, """{"competition":{"id":123}}""", out FakeHandler handler));
+        var service = new WiseOldManService(FakeHandler.Client(HttpStatusCode.Created, """{"competition":{"id":123}}""", out FakeHandler handler), TrackerStatsTests.NewThrottle());
 
         var (id, code) = await service.CreateCompetitionAsync("t", "cooking", DateTime.UtcNow, DateTime.UtcNow.AddDays(1), 1, "group-code");
 
@@ -160,7 +160,7 @@ public class WiseOldManServiceTests
     [Fact]
     public async Task Errors_throw_with_the_message()
     {
-        var service = new WiseOldManService(FakeHandler.Client(HttpStatusCode.BadRequest, """{"message":"Invalid verification code."}""", out _));
+        var service = new WiseOldManService(FakeHandler.Client(HttpStatusCode.BadRequest, """{"message":"Invalid verification code."}""", out _), TrackerStatsTests.NewThrottle());
         var ex = await Assert.ThrowsAsync<ExternalApiException>(() => service.DeleteCompetitionAsync("1", "x"));
         Assert.Contains("Invalid verification code.", ex.Message);
     }

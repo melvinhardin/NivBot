@@ -98,7 +98,7 @@ as above. If your database was created by the old `postgres:latest` image, check
 | `/addcharacter` | everyone | Link an OSRS account (can link several) |
 | `/removecharacter` | everyone | Unlink one of your own OSRS accounts |
 | `/removemembercharacter` | admins | Unlink an OSRS account from a member |
-| `/skilltask`, `/bosstask` | everyone | Show the current task, get a new one when it's done. Buttons to skip (cooldown) or block (capped) |
+| `/skilltask`, `/bosstask` | everyone | Show the current task, get a new one when it's done. Buttons to skip (one free per day, then 5 currency) or block (capped) |
 | `/taskblocks` | everyone | Remove blocked tasks |
 | `/synccollection` | everyone | Update your collection log from TempleOSRS (points for new items) |
 | `/points` | everyone | Your points and rank |
@@ -145,17 +145,31 @@ points. A sync never changes the points of items that are already there. The lis
 
 ## Tasks
 
-Task progress is summed over all linked accounts and read from the hiscores whenever a task command is used.
-Jagex blocks IPs that ask the hiscores too often, so the bot sends at most one hiscores request every
-`Osrs:MinimumRequestInterval` (30 seconds), for all commands and the role sync together. A command can take up to
-a minute per linked account when others are using the bot. A player looked up in the last minute isn't asked again,
-and when the hiscores answer "too many requests" the bot stops asking for 15 minutes.
+Task progress is summed over all linked accounts and read whenever a task command is used, see
+[Where XP and kill counts come from](#where-xp-and-kill-counts-come-from).
 Goals are sized to `Tasks:MinHours`–`Tasks:MaxHours` using the rates in the `SkillRates` and `Bosses` tables,
 seeded from [Wise Old Man](https://github.com/wise-old-man/wise-old-man)'s efficiency rates and scaled by
 `Tasks:SkillRateMultiplier` / `Tasks:BossRateMultiplier`. Tune rates in pgAdmin; a skill or boss without a rate is never assigned.
 A skill task that rolls more than `Tasks:MaxSkillXp` (300,000) XP uses the same roll on that maximum instead, which gives
 180,000 to 300,000 XP.
+One skip per task type is free every `Tasks:SkipCooldown` (24 hours). Until the next free one, a skip costs `Tasks:SkipCost`
+(5) currency, as often as the member can pay; the price is on the button. Points are never used for this, and a bought skip
+doesn't move the free one. Set `Tasks:SkipCost` to 0 to allow only the free skip.
 Bosses nobody should get (e.g. Mimic, Hespori) go in the `GlobalActivityBlockLists` table.
+
+### Where XP and kill counts come from
+
+Tasks and roles read each linked account from TempleOSRS. XP and kill counts never go down, so when any of them is lower
+than what the bot already knows, Temple is behind and the bot asks Wise Old Man. If that is behind too (or neither site
+tracks the account), the last known stats are used and the member is told to update their TempleOSRS, with a link.
+A sync that is only a few hours old isn't "behind", so a running task also shows how old the stats are.
+
+Only `/addcharacter` (the starting stats of a new character) and `/syncactivities` (the list of bosses) read the OSRS
+hiscores. Jagex blocks IPs that ask those too often, so the bot sends at most one request every
+`Osrs:MinimumRequestInterval` (30 seconds), and stops for 15 minutes when the hiscores answer "too many requests".
+
+After a name change in the game, or when XP was rolled back, the account stays "out of date". Remove the character and
+add it again to start from the current hiscores.
 
 ### When Jagex adds a boss
 
@@ -184,7 +198,7 @@ Each role rule is a metric, a threshold and a Discord role:
 | `TotalBossKc` | KC of all bosses in the `Bosses` table | added up |
 | `RaidsCompleted` | CoX, ToB and ToA (all modes) | added up |
 | `CollectionLogItem` | an item in the TempleOSRS collection log (e.g. Fire cape) | added up |
-| `TotalLevel`, `TotalXp` | hiscores overall | best account |
+| `TotalLevel`, `TotalXp` | overall level and XP | best account |
 | `SkillsAt99`, `SkillsAt200m` | number of skills at 99 / 200m XP | best account |
 | `SkillLevel` | level in one skill | best account |
 

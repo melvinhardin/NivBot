@@ -31,19 +31,23 @@ without Docker. CI sets NIVBOT_REQUIRE_DOCKER=true, so there they must pass.
 - **Pay out only with `GoodplaceContext.AddToWalletAsync`**, never by changing `Wallet` properties. It is an
   atomic SQL add; read-modify-write loses payouts when two features pay at once. Use a transaction when the
   payout belongs with other changes (see `GoodplaceTaskService.CompleteTaskAsync`). Take points away only with
-  `GoodplaceContext.TryRemovePointsAsync`, which checks the balance in the same statement so it never goes below 0.
+  `GoodplaceContext.TryRemovePointsAsync` and currency with `TryRemoveCurrencyAsync`: they check the balance in the same
+  statement so it never goes below 0.
 - **Task actions hold the user's lock** (`LockRegistry.ForUser(discordId)`): Discord delivers double clicks, and
   without the lock a finished task is paid twice. Collection log syncs hold `LockRegistry.CollectionSync`.
   The locks are in-process: only one instance of the bot may run.
 - **Every command defers first** (`RespondAsync(InteractionCallback.DeferredMessage(...))`) and always answers,
-  catching and logging exceptions. Discord gives 3 seconds for the first response, hiscores calls take longer.
+  catching and logging exceptions. Discord gives 3 seconds for the first response, external calls take longer.
 - **External API failures** are checked with `ExternalFailure.IsExpected(ex)`; it includes the Polly exceptions
   from the resilience handlers configured in `ServiceRegistration`. Never retry POST requests.
 - **OSRS names** go through `OsrsNames.Normalize` before they are stored or compared.
+- **XP and kill counts come from TempleOSRS**, then Wise Old Man when Temple is behind the database
+  (`OsrsAccountStatsService`). Only `/addcharacter` and `/syncactivities` call the hiscores; don't add other callers.
+  Stats that are behind (`IsBehind`) are never applied, the member is told to update Temple instead.
 - **Jagex blocks IPs that call the hiscores too often.** Call them only through `IOsrsHighscoreService`: its
   `HiscoresThrottle` sends one request per `Osrs:MinimumRequestInterval` (30 s), reuses a recent answer and pauses
   after a 403/429/503. Never add retries to the hiscores client, never call it in parallel, and never lower the interval below 5 s.
-- Hiscores return -1 for unranked values; never overwrite a known value with -1 (see `ApplyStats`).
+- Unranked values are -1 (Temple and Wise Old Man also write 0, `TrackedStats` turns that into -1); never overwrite a known value with -1 (see `ApplyStats`).
 - Messages never ping: set `AllowedMentions = AllowedMentionsProperties.None` when a message contains mentions.
 - New settings: a class implementing `IValidatedOptions`, bound with `BindValidated` in `ServiceRegistration`,
   documented in `NivBot/appsettings.example.json`, and added to `compose.yaml` when production needs it.

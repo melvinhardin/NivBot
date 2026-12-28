@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using NivBot.DataLayer.Models;
 
@@ -9,10 +9,10 @@ namespace NivBot.DataLayer.TypeConfiguration
     {
         public void Configure(EntityTypeBuilder<CollectionLog> builder)
         {
-            
+
 
             builder
-                .HasKey(x => new {x.RunescapeAccountId,x.ItemId});
+                .HasKey(x => new { x.RunescapeAccountId, x.ItemId });
 
             builder
                 .HasOne<Item>(x => x.Item)
@@ -33,7 +33,7 @@ namespace NivBot.DataLayer.TypeConfiguration
                         t.HasCheckConstraint("CK_CollectionLog_Amount", "\"Amount\" >= 0");
                     }
                 );
-            
+
         }
     }
 }

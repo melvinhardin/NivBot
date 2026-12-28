@@ -1,10 +1,9 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using NivBot.DataLayer.Models;
 using System;
 using System.Collections.Generic;
 using System.Text;
-
-using NivBot.DataLayer.Models;
-using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace NivBot.DataLayer.TypeConfiguration
 {
@@ -23,9 +22,10 @@ namespace NivBot.DataLayer.TypeConfiguration
 
             builder
                 .Property(x => x.Points);
-            
+
             builder
-                .ToTable(t => {
+                .ToTable(t =>
+                {
                     t.HasCheckConstraint("CK_Item_OsrsName", "length(\"OsrsName\") <= 100");
                     t.HasCheckConstraint("CK_Item_Points", "\"Points\" >= 0 AND \"Points\" <= 1000");
                 });

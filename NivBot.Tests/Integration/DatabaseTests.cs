@@ -2,15 +2,15 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using NivBot.DataLayer;
+using NivBot.DataLayer.Enums;
 using NivBot.DataLayer.Models;
 using NivBot.ExternalServicesLayer.TempleAPI.Models;
 using NivBot.Features.GoodplaceTask;
 using NivBot.Features.Items;
 using NivBot.Features.LinkOsrsAccount;
 using NivBot.Features.Points;
-using NivBot.Features.Roles;
-using NivBot.DataLayer.Enums;
 using NivBot.Features.RegisterGoodplaceUser;
+using NivBot.Features.Roles;
 using NivBot.Features.SyncCollectionList;
 using NivBot.Features.SyncUserCollections;
 

@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using NivBot.DataLayer.Models;
 
 namespace NivBot.DataLayer;

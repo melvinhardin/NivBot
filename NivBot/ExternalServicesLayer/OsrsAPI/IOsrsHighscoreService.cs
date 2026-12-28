@@ -1,4 +1,4 @@
-﻿using NivBot.ExternalServicesLayer.OsrsAPI.Models;
+using NivBot.ExternalServicesLayer.OsrsAPI.Models;
 
 namespace NivBot.ExternalServicesLayer.OsrsAPI;
 

@@ -1,4 +1,4 @@
-﻿namespace NivBot.Features.SyncUserCollections
+namespace NivBot.Features.SyncUserCollections
 {
     public enum SyncOsrsAccountCollectionResult
     {

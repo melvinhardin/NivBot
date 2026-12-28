@@ -1,8 +1,8 @@
 using NivBot.DataLayer.Enums;
 using NivBot.DataLayer.Models;
 using NivBot.Features.Roles;
-using NivBot.Features.SyncActivities;
 using NivBot.Features.Shared;
+using NivBot.Features.SyncActivities;
 
 namespace NivBot.Tests.Unit;
 

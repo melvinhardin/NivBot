@@ -1,4 +1,4 @@
-﻿using NivBot.DataLayer.Enums;
+using NivBot.DataLayer.Enums;
 using NivBot.DataLayer.Models;
 using NivBot.Features.Shared;
 
@@ -25,14 +25,18 @@ namespace NivBot.Features.Roles
                 totalLevel = Math.Max(totalLevel, account.OverallLevel);
                 totalXp = Math.Max(totalXp, account.OverallXp);
 
-                List<RunescapeStat> stats = account.RunescapeStats?.ToList() ?? new List<RunescapeStat>();
-                skillsAt99 = Math.Max(skillsAt99, stats.Count(x => x.Xp >= OsrsLevels.Level99Xp));
-                skillsAt200m = Math.Max(skillsAt200m, stats.Count(x => x.Xp >= OsrsLevels.MaxXp));
+                IEnumerable<RunescapeStat> stats = account.RunescapeStats ?? new List<RunescapeStat>();
+                int level99Count = 0;
+                int level200mCount = 0;
                 foreach (RunescapeStat stat in stats)
                 {
+                    if (stat.Xp >= OsrsLevels.Level99Xp) { level99Count++; }
+                    if (stat.Xp >= OsrsLevels.MaxXp) { level200mCount++; }
                     int level = OsrsLevels.FromXp(stat.Xp);
                     skillLevels[stat.Skill] = Math.Max(skillLevels.GetValueOrDefault(stat.Skill), level);
                 }
+                skillsAt99 = Math.Max(skillsAt99, level99Count);
+                skillsAt200m = Math.Max(skillsAt200m, level200mCount);
 
                 foreach (ActivityLog log in account.ActivityLogs ?? new List<ActivityLog>())
                 {

@@ -1,4 +1,4 @@
-﻿namespace NivBot.ExternalServicesLayer.TempleAPI.Models;
+namespace NivBot.ExternalServicesLayer.TempleAPI.Models;
 
 public class ParsedItem
 {

@@ -1,9 +1,9 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using NivBot.DataLayer.Models;
 using System;
 using System.Collections.Generic;
 using System.Text;
-using NivBot.DataLayer.Models;
-using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace NivBot.DataLayer.TypeConfiguration
 {

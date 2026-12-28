@@ -1,4 +1,4 @@
-﻿using NivBot.ExternalServicesLayer.TempleAPI.Models;
+using NivBot.ExternalServicesLayer.TempleAPI.Models;
 
 namespace NivBot.ExternalServicesLayer.TempleAPI
 {

@@ -1,4 +1,4 @@
-﻿namespace NivBot.Features.SyncCollectionList;
+namespace NivBot.Features.SyncCollectionList;
 
 public enum SyncCollectionListStatus
 {

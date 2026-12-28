@@ -1,7 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http.Resilience;
-using Polly;
 using NetCord;
 using NetCord.Hosting.Gateway;
 using NetCord.Hosting.Services.ApplicationCommands;
@@ -22,6 +21,7 @@ using NivBot.Features.Shared;
 using NivBot.Features.SyncActivities;
 using NivBot.Features.SyncCollectionList;
 using NivBot.Features.SyncUserCollections;
+using Polly;
 
 namespace NivBot.Hosting;
 

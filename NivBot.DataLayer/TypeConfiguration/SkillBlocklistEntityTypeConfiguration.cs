@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using NivBot.DataLayer.Models;
 using System;
@@ -19,7 +19,7 @@ namespace NivBot.DataLayer.TypeConfiguration
                 .WithMany(x => x.SkillBlocks)
                 .HasForeignKey(x => x.GoodplaceUserId)
                 .OnDelete(DeleteBehavior.Cascade);
-            
+
             builder
                 .HasOne<Skill>()
                 .WithMany()

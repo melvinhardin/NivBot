@@ -1,4 +1,4 @@
-﻿namespace NivBot.DataLayer.Models;
+namespace NivBot.DataLayer.Models;
 
 // Kill count / score of one activity on one account, as last read from the hiscores.
 public class ActivityLog

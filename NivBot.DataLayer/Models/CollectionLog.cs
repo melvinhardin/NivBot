@@ -1,4 +1,4 @@
-﻿namespace NivBot.DataLayer.Models;
+namespace NivBot.DataLayer.Models;
 
 // How many of an item one account has in its collection log, as last read from TempleOSRS.
 public class CollectionLog

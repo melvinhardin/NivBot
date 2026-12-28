@@ -256,9 +256,7 @@ public class GoodplaceTaskService(
         GoodplaceActivityTask? bossTask = await db.GoodplaceActivityTasks.FirstOrDefaultAsync(x => x.GoodplaceUserId == goodplaceUserId);
         if (bossTask != null)
         {
-            int kc = newAccount.ActivityLogs
-                .Where(x => x.ActivityId == bossTask.ActivityId)
-                .Sum(x => x.Amount);
+            int kc = SummedKc([newAccount], bossTask.ActivityId, bossTask.ExtraActivityId);
             bossTask.CurrentCumulativeAmount += kc;
             bossTask.GoalAmount += kc;
         }
@@ -276,7 +274,7 @@ public class GoodplaceTaskService(
 
         if (user?.GoodplaceActivityTask is GoodplaceActivityTask bossTask)
         {
-            int kc = SummedKc([removed], bossTask.ActivityId);
+            int kc = SummedKc([removed], bossTask.ActivityId, bossTask.ExtraActivityId);
             bossTask.CurrentCumulativeAmount -= kc;
             bossTask.GoalAmount -= kc;
         }
@@ -387,8 +385,9 @@ public class GoodplaceTaskService(
         GoodplaceActivityTask? bossTask = user.GoodplaceActivityTask;
         if (bossTask == null) { return null; }
 
-        long kills = SummedKc(accounts, bossTask.ActivityId) - bossTask.CurrentCumulativeAmount;
-        string name = await GetTaskNameAsync(TaskType.Boss, bossTask.ActivityId);
+        long kills = SummedKc(accounts, bossTask.ActivityId, bossTask.ExtraActivityId) - bossTask.CurrentCumulativeAmount;
+        string? variant = bossTask.ExtraActivityId is int extraId ? await GetTaskNameAsync(TaskType.Boss, extraId) : null;
+        string name = BossVariants.TaskName(await GetTaskNameAsync(TaskType.Boss, bossTask.ActivityId), variant);
         return new TaskProgress(TaskType.Boss, name, Math.Max(kills, 0), bossTask.GoalAmount - bossTask.CurrentCumulativeAmount);
     }
 
@@ -463,7 +462,8 @@ public class GoodplaceTaskService(
             .ToHashSet();
         blocked.UnionWith(await db.GlobalActivityBlockLists.Select(x => x.ActivityId).ToListAsync());
 
-        List<Activity> candidates = (await db.Activities.AsNoTracking().ToListAsync())
+        List<Activity> activities = await db.Activities.AsNoTracking().ToListAsync();
+        List<Activity> candidates = activities
             .Where(x => !blocked.Contains(x.Id) && rates.ContainsKey(x.OsrsName))
             .ToList();
 
@@ -472,7 +472,10 @@ public class GoodplaceTaskService(
         if (pool.Count == 0) { return null; }
 
         Activity boss = pool[Random.Shared.Next(pool.Count)];
-        int baseline = SummedKc(accounts, boss.Id);
+        Activity? variant = BossVariants.Of(boss.OsrsName) is string variantName
+            ? activities.FirstOrDefault(x => string.Equals(x.OsrsName, variantName, StringComparison.OrdinalIgnoreCase))
+            : null;
+        int baseline = SummedKc(accounts, boss.Id, variant?.Id);
         int killsToGet = goalCalculator.KillsToGet(rates[boss.OsrsName], baseline, goalCalculator.RollHours());
 
         GoodplaceActivityTask? task = user.GoodplaceActivityTask;
@@ -483,17 +486,19 @@ public class GoodplaceTaskService(
             user.GoodplaceActivityTask = task;
         }
         task.ActivityId = boss.Id;
+        task.ExtraActivityId = variant?.Id;
         task.CurrentCumulativeAmount = baseline;
         task.GoalAmount = baseline + killsToGet;
 
-        return new TaskProgress(TaskType.Boss, boss.OsrsName, 0, killsToGet);
+        return new TaskProgress(TaskType.Boss, BossVariants.TaskName(boss.OsrsName, variant?.OsrsName), 0, killsToGet);
     }
 
     private static long SummedXp(List<RunescapeAccount> accounts, Skills skill) =>
         accounts.Sum(a => (long)(a.RunescapeStats.FirstOrDefault(s => s.Skill == skill)?.Xp ?? 0));
 
-    private static int SummedKc(List<RunescapeAccount> accounts, int activityId) =>
-        accounts.Sum(a => a.ActivityLogs.FirstOrDefault(l => l.ActivityId == activityId)?.Amount ?? 0);
+    // extraActivityId: see GoodplaceActivityTask.ExtraActivityId.
+    private static int SummedKc(List<RunescapeAccount> accounts, int activityId, int? extraActivityId) =>
+        accounts.Sum(a => a.ActivityLogs.Where(l => l.ActivityId == activityId || l.ActivityId == extraActivityId).Sum(l => l.Amount));
 
     // Highest XP in the skill among accounts that are still below 200m, null when every account is maxed.
     private static long? ReferenceXp(List<RunescapeAccount> accounts, Skills skill)

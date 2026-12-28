@@ -118,6 +118,7 @@ jobs:
           DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
           DEPLOY_USER: ${{ vars.DEPLOY_USER }}
           DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+        # Prune only dangling images labeled with this repository's source.
         run: |
           install -m 700 -d ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
@@ -126,4 +127,5 @@ jobs:
           ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes "$DEPLOY_USER@$DEPLOY_HOST" \
             "set -e; cd '$DEPLOY_PATH'; git pull --ff-only; \
              docker compose --profile bot pull nivbot; \
-             docker compose --profile bot up -d"
+             docker compose --profile bot up -d; \
+             docker image prune -f --filter label=org.opencontainers.image.source=https://github.com/melvinhardin/NivBot"

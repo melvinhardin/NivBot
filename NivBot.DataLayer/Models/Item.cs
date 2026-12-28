@@ -1,4 +1,4 @@
-﻿namespace NivBot.DataLayer.Models;
+namespace NivBot.DataLayer.Models;
 
 // A collection log item, synced from TempleOSRS with /syncitems.
 public class Item

@@ -1,9 +1,9 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using NivBot.DataLayer.Models;
+using System;
+using System.Collections.Generic;
+using System.Text;
 
 
 namespace NivBot.DataLayer.TypeConfiguration
@@ -20,8 +20,8 @@ namespace NivBot.DataLayer.TypeConfiguration
             builder
                 .HasIndex(x => x.DiscordUserId)
                 .IsUnique();
-            
-            
+
+
         }
     }
 }

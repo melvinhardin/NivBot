@@ -1,7 +1,7 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using NivBot.DataLayer.Models;
 using NivBot.DataLayer.Enums;
+using NivBot.DataLayer.Models;
 
 namespace NivBot.DataLayer.TypeConfiguration
 {

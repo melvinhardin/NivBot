@@ -1,4 +1,4 @@
-﻿namespace NivBot.DataLayer.Models;
+namespace NivBot.DataLayer.Models;
 
 // A boss, clue or minigame from the hiscores, synced with /syncactivities.
 public class Activity

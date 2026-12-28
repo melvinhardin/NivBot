@@ -187,41 +187,41 @@ namespace NivBot.Features.Roles
             switch (input.Metric)
             {
                 case RoleMetric.ActivityScore:
-                {
-                    // One boss, or several joined with "+" for one badge over their added-up KC
-                    List<string> names = SplitActivities(input.Activity);
-                    if (names.Count == 0) { return (null, "this metric needs a boss / activity"); }
-                    if (names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Count) { return (null, "a boss is listed twice"); }
-
-                    var activities = new List<Activity>();
-                    foreach (string activityName in names)
                     {
-                        string search = activityName.ToLower();
-                        Activity? activity = await db.Activities.FirstOrDefaultAsync(x => x.OsrsName.ToLower() == search);
-                        if (activity == null) { return (null, $"activity '{activityName}' not found (run /syncactivities first)"); }
-                        activities.Add(activity);
+                        // One boss, or several joined with "+" for one badge over their added-up KC
+                        List<string> names = SplitActivities(input.Activity);
+                        if (names.Count == 0) { return (null, "this metric needs a boss / activity"); }
+                        if (names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Count) { return (null, "a boss is listed twice"); }
+
+                        var activities = new List<Activity>();
+                        foreach (string activityName in names)
+                        {
+                            string search = activityName.ToLower();
+                            Activity? activity = await db.Activities.FirstOrDefaultAsync(x => x.OsrsName.ToLower() == search);
+                            if (activity == null) { return (null, $"activity '{activityName}' not found (run /syncactivities first)"); }
+                            activities.Add(activity);
+                        }
+                        rule.ActivityId = activities[0].Id;
+                        foreach (Activity extra in activities.Skip(1)) { rule.ExtraActivities.Add(extra); }
+                        break;
                     }
-                    rule.ActivityId = activities[0].Id;
-                    foreach (Activity extra in activities.Skip(1)) { rule.ExtraActivities.Add(extra); }
-                    break;
-                }
                 case RoleMetric.SkillLevel:
-                {
-                    if (input.Skill == null) { return (null, "this metric needs a skill"); }
-                    rule.Skill = input.Skill;
-                    break;
-                }
+                    {
+                        if (input.Skill == null) { return (null, "this metric needs a skill"); }
+                        rule.Skill = input.Skill;
+                        break;
+                    }
                 case RoleMetric.CollectionLogItem:
-                {
-                    string item = (input.Item ?? "").Trim();
-                    if (item.Length == 0) { return (null, "this metric needs an item"); }
-                    int? itemId = int.TryParse(item, NumberStyles.None, CultureInfo.InvariantCulture, out int osrsId)
-                        ? await db.Items.Where(x => x.OsrsId == osrsId).Select(x => (int?)x.Id).FirstOrDefaultAsync()
-                        : await db.Items.Where(x => x.OsrsName.ToLower() == item.ToLower()).Select(x => (int?)x.Id).FirstOrDefaultAsync();
-                    if (itemId == null) { return (null, $"item '{input.Item}' not found (run /syncitems first)"); }
-                    rule.ItemId = itemId;
-                    break;
-                }
+                    {
+                        string item = (input.Item ?? "").Trim();
+                        if (item.Length == 0) { return (null, "this metric needs an item"); }
+                        int? itemId = int.TryParse(item, NumberStyles.None, CultureInfo.InvariantCulture, out int osrsId)
+                            ? await db.Items.Where(x => x.OsrsId == osrsId).Select(x => (int?)x.Id).FirstOrDefaultAsync()
+                            : await db.Items.Where(x => x.OsrsName.ToLower() == item.ToLower()).Select(x => (int?)x.Id).FirstOrDefaultAsync();
+                        if (itemId == null) { return (null, $"item '{input.Item}' not found (run /syncitems first)"); }
+                        rule.ItemId = itemId;
+                        break;
+                    }
             }
             return (rule, null);
         }

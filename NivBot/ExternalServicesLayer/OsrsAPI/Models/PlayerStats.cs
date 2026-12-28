@@ -1,4 +1,4 @@
-﻿namespace NivBot.ExternalServicesLayer.OsrsAPI.Models
+namespace NivBot.ExternalServicesLayer.OsrsAPI.Models
 {
     public class PlayerStats
     {

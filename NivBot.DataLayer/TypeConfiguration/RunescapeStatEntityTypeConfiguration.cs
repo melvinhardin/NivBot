@@ -1,10 +1,9 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using NivBot.DataLayer.Models;
 using System;
 using System.Collections.Generic;
 using System.Text;
-using NivBot.DataLayer.Models;
-
-using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace NivBot.DataLayer.TypeConfiguration
 {
@@ -20,7 +19,7 @@ namespace NivBot.DataLayer.TypeConfiguration
                 .WithMany(x => x.RunescapeStats)
                 .HasForeignKey(x => x.RunescapeAccountId)
                 .OnDelete(DeleteBehavior.Cascade);
-            
+
             builder
                 .HasOne<Skill>()
                 .WithMany()

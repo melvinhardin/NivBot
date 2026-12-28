@@ -1,4 +1,4 @@
-﻿using NivBot.DataLayer.Enums;
+using NivBot.DataLayer.Enums;
 
 namespace NivBot.DataLayer.Models;
 

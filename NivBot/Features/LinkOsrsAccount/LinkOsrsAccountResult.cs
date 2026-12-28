@@ -1,4 +1,4 @@
-﻿namespace NivBot.Features.LinkOsrsAccount
+namespace NivBot.Features.LinkOsrsAccount
 {
     public enum LinkOsrsAccountResult
     {

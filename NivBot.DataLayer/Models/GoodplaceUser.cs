@@ -1,4 +1,4 @@
-﻿namespace NivBot.DataLayer.Models;
+namespace NivBot.DataLayer.Models;
 
 public class GoodplaceUser
 {

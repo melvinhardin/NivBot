@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using NivBot.DataLayer;
 using NivBot.DataLayer.Enums;
 using NivBot.DataLayer.Models;
@@ -503,10 +503,12 @@ public class GoodplaceTaskService(
     // Highest XP in the skill among accounts that are still below 200m, null when every account is maxed.
     private static long? ReferenceXp(List<RunescapeAccount> accounts, Skills skill)
     {
-        List<long> xps = accounts
-            .Select(a => (long)(a.RunescapeStats.FirstOrDefault(s => s.Skill == skill)?.Xp ?? 0))
-            .Where(xp => xp < OsrsLevels.MaxXp)
-            .ToList();
-        return xps.Count == 0 ? null : xps.Max();
+        long? best = null;
+        foreach (RunescapeAccount account in accounts)
+        {
+            long xp = (long)(account.RunescapeStats.FirstOrDefault(s => s.Skill == skill)?.Xp ?? 0);
+            if (xp < OsrsLevels.MaxXp && (best == null || xp > best.Value)) { best = xp; }
+        }
+        return best;
     }
 }

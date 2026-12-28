@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using NivBot.DataLayer.Models;
 
@@ -10,7 +10,7 @@ namespace NivBot.DataLayer.TypeConfiguration
         public void Configure(EntityTypeBuilder<ActivityLog> builder)
         {
             builder
-                .HasKey(x => new {x.RunescapeAccountId,x.ActivityId});
+                .HasKey(x => new { x.RunescapeAccountId, x.ActivityId });
 
             builder
                 .HasOne<Activity>(x => x.Activity)
@@ -30,7 +30,7 @@ namespace NivBot.DataLayer.TypeConfiguration
                         t.HasCheckConstraint("CK_ActivityLog_Amount", "\"Amount\" >= 0");
                     }
                 );
-            
+
         }
     }
 }

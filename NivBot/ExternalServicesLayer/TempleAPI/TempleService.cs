@@ -1,4 +1,4 @@
-﻿using NivBot.DataLayer.Enums;
+using NivBot.DataLayer.Enums;
 using NivBot.ExternalServicesLayer.TempleAPI.Models;
 using System.Globalization;
 using System.Net;

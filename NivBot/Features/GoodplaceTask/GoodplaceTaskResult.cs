@@ -1,4 +1,4 @@
-﻿namespace NivBot.Features.GoodplaceTask
+namespace NivBot.Features.GoodplaceTask
 {
     public enum GoodplaceTaskStatus
     {

@@ -1,4 +1,4 @@
-﻿namespace NivBot.Features.RegisterGoodplaceUser;
+namespace NivBot.Features.RegisterGoodplaceUser;
 
 public enum RegisterGoodplaceUserResult
 {

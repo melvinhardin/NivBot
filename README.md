@@ -155,7 +155,8 @@ A skill task that rolls more than `Tasks:MaxSkillXp` (300,000) XP uses the same 
 One skip per task type is free every `Tasks:SkipCooldown` (24 hours). Until the next free one, a skip costs `Tasks:SkipCost`
 (5) currency, as often as the member can pay; the price is on the button. Points are never used for this, and a bought skip
 doesn't move the free one. Set `Tasks:SkipCost` to 0 to allow only the free skip.
-Bosses nobody should get (e.g. Mimic, Hespori) go in the `GlobalActivityBlockLists` table.
+A Nightmare task counts Phosani's Nightmare too; a Phosani's Nightmare task counts only Phosani's (`BossVariants`).
+Bosses nobody should get (e.g. Mimic, Hespori, Skotizo) go in the `GlobalActivityBlockLists` table.
 
 ### Where XP and kill counts come from
 

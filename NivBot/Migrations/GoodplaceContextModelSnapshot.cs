@@ -1009,6 +1009,9 @@ namespace NivBot.Migrations
                     b.Property<int>("CurrentCumulativeAmount")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("ExtraActivityId")
+                        .HasColumnType("integer");
+
                     b.Property<int>("GoalAmount")
                         .HasColumnType("integer");
 
@@ -1018,6 +1021,8 @@ namespace NivBot.Migrations
                     b.HasKey("GoodplaceUserId");
 
                     b.HasIndex("ActivityId");
+
+                    b.HasIndex("ExtraActivityId");
 
                     b.ToTable("GoodplaceActivityTasks");
                 });
@@ -2560,6 +2565,11 @@ namespace NivBot.Migrations
                         .HasForeignKey("ActivityId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("NivBot.DataLayer.Models.Activity", null)
+                        .WithMany()
+                        .HasForeignKey("ExtraActivityId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("NivBot.DataLayer.Models.GoodplaceUser", "GoodplaceUser")
                         .WithOne("GoodplaceActivityTask")

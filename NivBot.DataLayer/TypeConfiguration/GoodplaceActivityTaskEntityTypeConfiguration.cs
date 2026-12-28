@@ -21,6 +21,12 @@ namespace NivBot.DataLayer.TypeConfiguration
                 .OnDelete(DeleteBehavior.Cascade);
 
             builder
+                .HasOne<Activity>()
+                .WithMany()
+                .HasForeignKey(x => x.ExtraActivityId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            builder
                 .HasOne<GoodplaceUser>(x => x.GoodplaceUser)
                 .WithOne(x => x.GoodplaceActivityTask)
                 .HasForeignKey<GoodplaceActivityTask>(x => x.GoodplaceUserId)
